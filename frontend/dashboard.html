@@ -1,96 +1,565 @@
 <!doctype html>
+
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
   <title>Educator Dashboard | Adhyayan</title>
-  <meta name="description" content="Track your presentation requests and download completed slide decks.">
+
+  <meta
+    name="description"
+    content="Track your presentation requests and download completed slide decks."
+  >
+
   <link rel="stylesheet" href="css/style.css">
 </head>
+
 <body>
+
+  <!-- Navbar -->
   <div id="navbar"></div>
 
   <main class="section">
+
     <div style="max-width: 1040px; margin: 0 auto;">
+
       <!-- Dashboard Header -->
-<div class="dashboard-header">
+      <div class="dashboard-header">
 
-  <div>
-    <span class="eyebrow">EDUCATOR PORTAL</span>
+        <div>
 
-    <h1 id="welcomeTitle">Your Presentations</h1>
+          <span class="eyebrow">
+            EDUCATOR PORTAL
+          </span>
 
-    <p class="muted">
-      Track the preparation status of your requested slide decks
-      and download completed presentations.
-    </p>
-  </div>
+          <h1 id="welcomeTitle">
+            Your Presentations
+          </h1>
 
-  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-  <a class="btn primary" href="request.html">
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-    >
-      <line x1="12" y1="5" x2="12" y2="19"></line>
-      <line x1="5" y1="12" x2="19" y2="12"></line>
-    </svg>
-    New Presentation Request
-  </a>
-</div>
+          <p class="muted">
+            Track the preparation status of your requested slide decks
+            and download completed presentations.
+          </p>
 
-</div>
+        </div>
+
+        <div
+          style="
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+          "
+        >
+
+          <a
+            class="btn primary"
+            href="request.html"
+          >
+
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <line
+                x1="12"
+                y1="5"
+                x2="12"
+                y2="19"
+              ></line>
+
+              <line
+                x1="5"
+                y1="12"
+                x2="19"
+                y2="12"
+              ></line>
+            </svg>
+
+            New Presentation Request
+
+          </a>
+
+        </div>
+
       </div>
+
 
       <!-- Quick Metrics -->
-      <div class="grid3" style="margin-bottom: 30px;">
-        <div class="card" style="padding: 20px 24px;">
-          <span class="muted" style="font-size:0.85rem; font-weight:600;">TOTAL REQUESTS</span>
-          <h3 id="statTotal" style="font-size: 2rem; margin-top: 4px;">0</h3>
+      <div
+        class="grid3"
+        style="margin-bottom: 30px;"
+      >
+
+        <!-- Total Requests -->
+        <div
+          class="card"
+          style="padding: 20px 24px;"
+        >
+
+          <span
+            class="muted"
+            style="font-size: 0.85rem; font-weight: 600;"
+          >
+            TOTAL REQUESTS
+          </span>
+
+          <h3
+            id="statTotal"
+            style="font-size: 2rem; margin-top: 4px;"
+          >
+            0
+          </h3>
+
         </div>
-        <div class="card" style="padding: 20px 24px;">
-          <span class="muted" style="font-size:0.85rem; font-weight:600; color: var(--teal);">IN PREPARATION</span>
-          <h3 id="statProgress" style="font-size: 2rem; margin-top: 4px; color: var(--teal);">0</h3>
+
+
+        <!-- In Preparation -->
+        <div
+          class="card"
+          style="padding: 20px 24px;"
+        >
+
+          <span
+            class="muted"
+            style="
+              font-size: 0.85rem;
+              font-weight: 600;
+              color: var(--teal);
+            "
+          >
+            IN PREPARATION
+          </span>
+
+          <h3
+            id="statProgress"
+            style="
+              font-size: 2rem;
+              margin-top: 4px;
+              color: var(--teal);
+            "
+          >
+            0
+          </h3>
+
         </div>
-        <div class="card" style="padding: 20px 24px;">
-          <span class="muted" style="font-size:0.85rem; font-weight:600; color: var(--status-ready-text);">READY TO DOWNLOAD</span>
-          <h3 id="statReady" style="font-size: 2rem; margin-top: 4px; color: var(--status-ready-text);">0</h3>
+
+
+        <!-- Ready -->
+        <div
+          class="card"
+          style="padding: 20px 24px;"
+        >
+
+          <span
+            class="muted"
+            style="
+              font-size: 0.85rem;
+              font-weight: 600;
+              color: var(--status-ready-text);
+            "
+          >
+            READY TO DOWNLOAD
+          </span>
+
+          <h3
+            id="statReady"
+            style="
+              font-size: 2rem;
+              margin-top: 4px;
+              color: var(--status-ready-text);
+            "
+          >
+            0
+          </h3>
+
         </div>
+
       </div>
+
 
       <!-- Filter & Search Toolbar -->
       <div class="filter-bar">
-        <div class="filter-tabs" id="filterTabs">
-          <button class="filter-tab active" data-filter="all">All (<span id="countAll">0</span>)</button>
-          <button class="filter-tab" data-filter="open">Open</button>
-          <button class="filter-tab" data-filter="in-progress">In Progress</button>
-          <button class="filter-tab" data-filter="ready">Ready</button>
-          <button class="filter-tab" data-filter="completed">Completed</button>
+
+        <div
+          class="filter-tabs"
+          id="filterTabs"
+        >
+
+          <button
+            class="filter-tab active"
+            data-filter="all"
+          >
+            All (<span id="countAll">0</span>)
+          </button>
+
+          <button
+            class="filter-tab"
+            data-filter="open"
+          >
+            Open
+          </button>
+
+          <button
+            class="filter-tab"
+            data-filter="in-progress"
+          >
+            In Progress
+          </button>
+
+          <button
+            class="filter-tab"
+            data-filter="ready"
+          >
+            Ready
+          </button>
+
+          <button
+            class="filter-tab"
+            data-filter="completed"
+          >
+            Completed
+          </button>
+
         </div>
 
+
+        <!-- Search -->
         <div class="search-box">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="text" id="searchInput" placeholder="Search by topic, subject, or class...">
+
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+
+            <circle
+              cx="11"
+              cy="11"
+              r="8"
+            ></circle>
+
+            <line
+              x1="21"
+              y1="21"
+              x2="16.65"
+              y2="16.65"
+            ></line>
+
+          </svg>
+
+          <input
+            type="text"
+            id="searchInput"
+            placeholder="Search by topic, subject, or class..."
+          >
+
         </div>
+
       </div>
+
 
       <!-- Requests Container -->
       <div id="requestList">
+
         <div class="empty">
-          <div class="empty-icon">⏳</div>
-          <h3>Loading your requests…</h3>
-          <p class="muted">Connecting to your Adhyayan account.</p>
+
+          <div class="empty-icon">
+            ⏳
+          </div>
+
+          <h3>
+            Loading your requests…
+          </h3>
+
+          <p class="muted">
+            Connecting to your Adhyayan account.
+          </p>
+
         </div>
+
       </div>
+
     </div>
+
   </main>
 
+
+  <!-- Footer -->
   <div id="footer"></div>
+
+
+  <!-- Existing website scripts -->
   <script src="js/app.js"></script>
-  <script type="module" src="js/dashboard.js"></script>
+
+
+  <!-- Dashboard authentication + logout -->
+  <script type="module">
+
+    import {
+      supabase,
+      getUserProfile
+    } from "./js/supabase.js";
+
+
+    async function protectDashboard() {
+
+      try {
+
+        /*
+         * Get current session
+         */
+        const {
+          data: {
+            session
+          }
+        } = await supabase.auth.getSession();
+
+
+        /*
+         * USER IS NOT LOGGED IN
+         */
+        if (!session || !session.user) {
+
+          window.location.href =
+            "login.html?redirect=dashboard.html";
+
+          return;
+        }
+
+
+        const user = session.user;
+
+
+        /*
+         * GET USER PROFILE / ROLE
+         */
+        const profile =
+          await getUserProfile(user.id);
+
+
+        /*
+         * ADMIN MUST NOT ACCESS
+         * TEACHER DASHBOARD
+         */
+        if (profile && profile.role === "admin") {
+
+          window.location.href =
+            "admin-dashboard.html";
+
+          return;
+        }
+
+
+        /*
+         * ONLY TEACHERS CAN ACCESS
+         * THIS DASHBOARD
+         */
+        if (!profile || profile.role !== "teacher") {
+
+          await supabase.auth.signOut();
+
+          window.location.href =
+            "login.html?redirect=dashboard.html";
+
+          return;
+        }
+
+
+        /*
+         * VALID TEACHER
+         */
+        document.body.classList.add(
+          "authenticated-teacher"
+        );
+
+
+        /*
+         * Add the single Logout button
+         */
+        addLogoutButton();
+
+
+      } catch (error) {
+
+        console.error(
+          "Dashboard authentication error:",
+          error
+        );
+
+        window.location.href =
+          "login.html?redirect=dashboard.html";
+
+      }
+
+    }
+
+
+    /*
+     * ADD LOGOUT BUTTON
+     *
+     * Logout will always be the
+     * LAST item in the navbar.
+     */
+    function addLogoutButton() {
+
+      const navbar =
+        document.getElementById("navbar");
+
+
+      if (!navbar) {
+        return;
+      }
+
+
+      /*
+       * Find the actual navigation element
+       */
+      const nav =
+        navbar.querySelector("nav");
+
+
+      /*
+       * Remove any existing logout buttons
+       * so there can NEVER be two.
+       */
+      const existingButtons =
+        navbar.querySelectorAll(
+          "#teacherLogoutBtn, #logoutBtn, .logout-btn"
+        );
+
+
+      existingButtons.forEach(
+        button => button.remove()
+      );
+
+
+      /*
+       * Create Logout button
+       */
+      const logoutButton =
+        document.createElement("button");
+
+
+      logoutButton.id =
+        "teacherLogoutBtn";
+
+
+      logoutButton.type =
+        "button";
+
+
+      logoutButton.textContent =
+        "Logout";
+
+
+      /*
+       * Make Logout look like
+       * the existing navbar links.
+       */
+      logoutButton.style.cssText = `
+        border: none;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        padding: 8px 12px;
+        border-radius: 8px;
+        margin: 0;
+      `;
+
+
+      /*
+       * Logout functionality
+       */
+      logoutButton.addEventListener(
+        "click",
+        async () => {
+
+          logoutButton.disabled = true;
+
+          logoutButton.textContent =
+            "Logging out...";
+
+
+          const {
+            error
+          } =
+            await supabase.auth.signOut();
+
+
+          if (error) {
+
+            console.error(
+              "Logout failed:",
+              error
+            );
+
+            logoutButton.disabled = false;
+
+            logoutButton.textContent =
+              "Logout";
+
+            return;
+          }
+
+
+          /*
+           * Redirect to login page
+           */
+          window.location.href =
+            "login.html";
+
+        }
+      );
+
+
+      /*
+       * IMPORTANT:
+       *
+       * Add Logout at the VERY END
+       * of the navigation.
+       */
+      if (nav) {
+
+        nav.appendChild(
+          logoutButton
+        );
+
+      } else {
+
+        navbar.appendChild(
+          logoutButton
+        );
+
+      }
+
+    }
+
+
+    /*
+     * Run authentication protection
+     */
+    protectDashboard();
+
+  </script>
+
+
+  <!-- Existing dashboard functionality -->
+  <script
+    type="module"
+    src="js/dashboard.js"
+  ></script>
+
 </body>
+
 </html>

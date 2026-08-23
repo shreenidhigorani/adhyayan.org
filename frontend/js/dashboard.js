@@ -14,21 +14,6 @@ onAuthStateChanged(async (user) => {
     return;
   }
 
-  // Dashboard Logout
-document.getElementById("dashboardLogout")?.addEventListener("click", async () => {
-  const { error } = await supabase.auth.signOut();
-
-  if (error) {
-    console.error("Logout error:", error);
-    if (window.showToast) {
-      window.showToast("Could not log out. Please try again.", "error");
-    }
-    return;
-  }
-
-  window.location.href = "login.html";
-}); 
-
   // Pre-load user profile name for header
   try {
     const profile = await getUserProfile(user.id);
@@ -237,19 +222,3 @@ function escapeHtml(v = "") {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
   }[c]));
 }
-
-document.getElementById("logout")?.addEventListener("click", async () => {
-  const { error } = await supabase.auth.signOut();
-
-  if (error) {
-    console.error("Logout error:", error);
-
-    if (window.showToast) {
-      window.showToast("Could not log out. Please try again.", "error");
-    }
-
-    return;
-  }
-
-  location.href = "login.html";
-});
