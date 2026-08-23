@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact Us | Adhyayan</title>
+  <meta name="description" content="Get in touch with the Adhyayan student volunteer team for feedback, school partnerships, or presentation inquiries.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main>
+    <section class="pagehero">
+      <span class="eyebrow">GET IN TOUCH</span>
+      <h1>We'd love to hear from educators and partners.</h1>
+      <p>Have feedback on a presentation? Want to partner your school or NGO with us? Reach out to our student volunteer team.</p>
+    </section>
+
+    <section class="section">
+      <div style="max-width: 900px; margin: 0 auto;" class="grid2">
+        <!-- Contact Information & Channels -->
+        <div>
+          <h2>Connect with our team</h2>
+          <p class="muted" style="margin-top: 10px; line-height: 1.7;">
+            We respond promptly to all educator requests, volunteer inquiries, and school collaborations.
+          </p>
+
+          <div style="display: flex; flex-direction: column; gap: 18px; margin-top: 30px;">
+            <div style="display:flex; gap: 14px; align-items: flex-start;">
+              <div style="background: var(--teal-light); color: var(--teal-dark); width: 44px; height: 44px; border-radius: 12px; display:grid; place-items:center; flex-shrink:0; font-size: 1.2rem;">📧</div>
+              <div>
+                <strong>Official Email</strong>
+                <div class="muted">contact@adhyayan.org</div>
+              </div>
+            </div>
+
+            <div style="display:flex; gap: 14px; align-items: flex-start;">
+              <div style="background: var(--peach-light); color: var(--peach-dark); width: 44px; height: 44px; border-radius: 12px; display:grid; place-items:center; flex-shrink:0; font-size: 1.2rem;">💬</div>
+              <div>
+                <strong>WhatsApp Support</strong>
+                <div class="muted">+91 98765 43210 (Mon–Fri, 9am–6pm IST)</div>
+              </div>
+            </div>
+
+            <div style="display:flex; gap: 14px; align-items: flex-start;">
+              <div style="background: var(--soft); color: var(--ink); width: 44px; height: 44px; border-radius: 12px; display:grid; place-items:center; flex-shrink:0; font-size: 1.2rem;">🤝</div>
+              <div>
+                <strong>Student Volunteer Collective</strong>
+                <div class="muted">College Prototype • Open to student designers & researchers</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Contact Message Form -->
+        <div class="formcard" style="margin: 0;">
+          <h3 style="margin-bottom: 20px;">Send a message</h3>
+          <form id="contactForm">
+            <label>
+              Your Name
+              <input id="cName" type="text" placeholder="e.g. Priya Sharma" required>
+            </label>
+            <label>
+              Email Address
+              <input id="cEmail" type="email" placeholder="priya.sharma@school.edu" required>
+            </label>
+            <label>
+              Subject / Inquiry Type
+              <select id="cSubject">
+                <option>Presentation Feedback</option>
+                <option>School / NGO Partnership</option>
+                <option>Join as Student Volunteer</option>
+                <option>Other Question</option>
+              </select>
+            </label>
+            <label>
+              Message
+              <textarea id="cMessage" rows="4" placeholder="How can we assist you or your school?" required></textarea>
+            </label>
+            <button type="submit" id="contactSubmitBtn" class="btn primary" style="width: 100%; margin-top: 10px;">Send Message</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="footer"></div>
+  <script src="js/app.js"></script>
+  <script type="module">
+    import { supabase, BACKEND_URL } from "./js/supabase.js";
+
+    document.getElementById("contactForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("contactSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Sending…";
+
+      const payload = {
+        name: document.getElementById("cName").value.trim(),
+        email: document.getElementById("cEmail").value.trim(),
+        subject: document.getElementById("cSubject").value,
+        message: document.getElementById("cMessage").value.trim()
+      };
+
+      try {
+        // Send via backend API (which sends automated email to volunteer inbox)
+        try {
+          await fetch(`${BACKEND_URL}/contact`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+        } catch (apiErr) {
+          // Direct Supabase fallback
+          await supabase.from("contact_inquiries").insert([payload]);
+        }
+
+        window.showToast("Thank you! Your message has been sent to our student team.", "success");
+        e.target.reset();
+      } catch (err) {
+        window.showToast("Could not send message: " + err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Send Message";
+      }
+    });
+  </script>
+</body>
+</html>

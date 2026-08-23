@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Team Admin Portal | Adhyayan</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="adminbar">
+    <strong>
+      <span class="brand-icon" style="width:32px; height:32px; font-size:1.1rem;">A</span>
+      Adhyayan • Student Volunteer Portal
+    </strong>
+    <div style="display: flex; gap: 10px; align-items: center;">
+      <a href="index.html" class="btn sm secondary" target="_blank">View Live Site ↗</a>
+      <button id="logout" class="btn sm secondary">Log out</button>
+    </div>
+  </header>
+
+  <main class="section">
+    <div style="max-width: 1100px; margin: 0 auto;">
+      <div class="dashboard-header">
+        <div>
+          <span class="eyebrow">VOLUNTEER QUEUE</span>
+          <h1>Presentation Request Pipeline</h1>
+          <p class="muted">Review educator requests, assign slides to volunteers, and dispatch completed presentations.</p>
+        </div>
+        <button id="exportCsvBtn" class="btn secondary sm">
+          📥 Export Requests CSV
+        </button>
+      </div>
+
+      <!-- Quick Metrics -->
+      <div class="grid4" style="margin-bottom: 24px;">
+        <div class="card" style="padding: 18px 22px;">
+          <span class="muted" style="font-size:0.8rem; font-weight:700;">TOTAL QUEUED</span>
+          <b id="total" style="font-size: 1.8rem; display:block; margin-top:2px;">0</b>
+        </div>
+        <div class="card" style="padding: 18px 22px;">
+          <span class="muted" style="font-size:0.8rem; font-weight:700; color:var(--amber);">OPEN / NEW</span>
+          <b id="open" style="font-size: 1.8rem; display:block; margin-top:2px; color:var(--amber);">0</b>
+        </div>
+        <div class="card" style="padding: 18px 22px;">
+          <span class="muted" style="font-size:0.8rem; font-weight:700; color:var(--blue);">IN PROGRESS</span>
+          <b id="inProgress" style="font-size: 1.8rem; display:block; margin-top:2px; color:var(--blue);">0</b>
+        </div>
+        <div class="card" style="padding: 18px 22px;">
+          <span class="muted" style="font-size:0.8rem; font-weight:700; color:var(--emerald);">READY / DISPATCHED</span>
+          <b id="ready" style="font-size: 1.8rem; display:block; margin-top:2px; color:var(--emerald);">0</b>
+        </div>
+      </div>
+
+      <!-- Filter & Search Toolbar -->
+      <div class="filter-bar">
+        <div class="filter-tabs" id="adminFilterTabs">
+          <button class="filter-tab active" data-filter="all">All Requests</button>
+          <button class="filter-tab" data-filter="open">Open</button>
+          <button class="filter-tab" data-filter="in-progress">In Progress</button>
+          <button class="filter-tab" data-filter="ready">Ready</button>
+          <button class="filter-tab" data-filter="completed">Completed</button>
+        </div>
+
+        <div class="search-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="text" id="adminSearchInput" placeholder="Search by teacher, topic, subject, or class...">
+        </div>
+      </div>
+
+      <!-- Requests List -->
+      <div id="adminList">
+        <div class="empty">
+          <div class="empty-icon">⏳</div>
+          <h3>Loading presentation queue…</h3>
+          <p class="muted">Verifying volunteer permissions and fetching requests.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="toastContainer"></div>
+  <script src="js/app.js"></script>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

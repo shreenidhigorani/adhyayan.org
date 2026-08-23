@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage Request & Upload PPT | Adhyayan Volunteer Portal</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .upload-dropzone {
+      border: 2px dashed var(--teal);
+      border-radius: var(--radius-lg);
+      padding: 36px 20px;
+      text-align: center;
+      background: var(--teal-light);
+      cursor: pointer;
+      transition: var(--transition);
+      margin: 16px 0;
+    }
+    .upload-dropzone:hover, .upload-dropzone.dragover {
+      background: #e1efe9;
+      border-color: var(--teal-dark);
+      transform: scale(1.01);
+    }
+    .upload-icon {
+      font-size: 2.4rem;
+      color: var(--teal-dark);
+      margin-bottom: 8px;
+    }
+    .progress-bar-container {
+      display: none;
+      height: 8px;
+      background: var(--soft);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: var(--teal);
+      width: 0%;
+      transition: width 0.2s ease;
+    }
+  </style>
+</head>
+<body>
+  <header class="adminbar">
+    <div style="display:flex; align-items:center; gap:14px;">
+      <a href="admin-dashboard.html" class="btn secondary sm">← Back to Queue</a>
+      <strong>Manage Presentation Request</strong>
+    </div>
+    <a href="index.html" class="btn sm secondary" target="_blank">View Live Site ↗</a>
+  </header>
+
+  <main class="section">
+    <div style="max-width: 900px; margin: 0 auto;">
+      <div id="adminDetails" class="formcard wide">
+        <div class="empty">
+          <div class="empty-icon">⏳</div>
+          <h3>Loading presentation details…</h3>
+          <p class="muted">Connecting to Supabase...</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="toastContainer"></div>
+  <script src="js/app.js"></script>
+  <script type="module" src="js/admin-request.js"></script>
+</body>
+</html>

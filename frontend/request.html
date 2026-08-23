@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Request a Presentation | Adhyayan</title>
+  <meta name="description" content="Submit a presentation request to our student volunteer team. 100% free for teachers.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="section">
+    <div class="wizard-container">
+      <div style="text-align: center; margin-bottom: 30px;">
+        <span class="eyebrow">TEACHER REQUEST WIZARD</span>
+        <h1>Request a Custom Presentation</h1>
+        <p class="muted">Fill in the details below. Our collegiate volunteers will design a complete 20–30 min visual deck tailored to your class.</p>
+      </div>
+
+      <!-- Step Progress Header -->
+      <div class="wizard-progress">
+        <div class="wizard-progress-bar" id="progressBar"></div>
+
+        <div class="wizard-step-node active" id="stepNode1">
+          <div class="node-circle">1</div>
+          <span class="node-label">Class & Board</span>
+        </div>
+
+        <div class="wizard-step-node" id="stepNode2">
+          <div class="node-circle">2</div>
+          <span class="node-label">Topic & Syllabus</span>
+        </div>
+
+        <div class="wizard-step-node" id="stepNode3">
+          <div class="node-circle">3</div>
+          <span class="node-label">Schedule & Delivery</span>
+        </div>
+
+        <div class="wizard-step-node" id="stepNode4">
+          <div class="node-circle">4</div>
+          <span class="node-label">Review & Submit</span>
+        </div>
+      </div>
+
+      <!-- Main Form Card -->
+      <form id="requestForm" class="formcard wide">
+        
+        <!-- STEP 1: Class & Board -->
+        <div class="wizard-step-pane active" id="stepPane1">
+          <h3 style="margin-bottom: 6px;">Step 1: Educator & Classroom Information</h3>
+          <p class="muted" style="margin-bottom: 24px; font-size: 0.92rem;">Let us know who you are and the grade level you are teaching.</p>
+
+          <label>
+            Teacher's Full Name
+            <input id="teacherName" type="text" placeholder="e.g. Ananya Sen" required>
+          </label>
+
+          <div class="form-group">
+            <label>Select Grade / Class Level</label>
+            <div class="chip-grid" id="gradeChips">
+              <label class="chip-option"><input type="radio" name="gradeChip" value="Grade 6"><span class="chip-box">Grade 6</span></label>
+              <label class="chip-option"><input type="radio" name="gradeChip" value="Grade 7"><span class="chip-box">Grade 7</span></label>
+              <label class="chip-option"><input type="radio" name="gradeChip" value="Grade 8" checked><span class="chip-box">Grade 8</span></label>
+              <label class="chip-option"><input type="radio" name="gradeChip" value="Grade 9"><span class="chip-box">Grade 9</span></label>
+              <label class="chip-option"><input type="radio" name="gradeChip" value="Grade 10"><span class="chip-box">Grade 10</span></label>
+              <label class="chip-option"><input type="radio" name="gradeChip" value="Grade 11"><span class="chip-box">Grade 11</span></label>
+              <label class="chip-option"><input type="radio" name="gradeChip" value="Grade 12"><span class="chip-box">Grade 12</span></label>
+            </div>
+            <input id="className" type="text" placeholder="Or enter specific section / class name" style="margin-top: 10px;" value="Grade 8">
+          </div>
+
+          <div class="form-group">
+            <label>Educational Board</label>
+            <div class="chip-grid" id="boardChips">
+              <label class="chip-option"><input type="radio" name="boardChip" value="CBSE" checked><span class="chip-box">CBSE / NCERT</span></label>
+              <label class="chip-option"><input type="radio" name="boardChip" value="ICSE"><span class="chip-box">ICSE / ISC</span></label>
+              <label class="chip-option"><input type="radio" name="boardChip" value="State Board"><span class="chip-box">State Board</span></label>
+              <label class="chip-option"><input type="radio" name="boardChip" value="IB"><span class="chip-box">IB / Cambridge</span></label>
+              <label class="chip-option"><input type="radio" name="boardChip" value="Other"><span class="chip-box">Other / Non-formal</span></label>
+            </div>
+            <select id="board" style="display:none;">
+              <option value="CBSE" selected>CBSE</option>
+              <option value="ICSE">ICSE</option>
+              <option value="State Board">State Board</option>
+              <option value="IB">IB</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- STEP 2: Topic & Syllabus -->
+        <div class="wizard-step-pane" id="stepPane2">
+          <h3 style="margin-bottom: 6px;">Step 2: Topic & Learning Objectives</h3>
+          <p class="muted" style="margin-bottom: 24px; font-size: 0.92rem;">Tell us what topic you'll be teaching and the key points to highlight.</p>
+
+          <label>
+            Subject
+            <input id="subject" type="text" placeholder="e.g. Science, Physics, Mathematics, History" required>
+            <div class="quick-tags" style="margin-top: 6px;">
+              <span class="muted" style="font-size:0.78rem; align-self:center;">Quick select:</span>
+              <span class="quick-tag" onclick="selectSubject('Physics')">Physics</span>
+              <span class="quick-tag" onclick="selectSubject('Chemistry')">Chemistry</span>
+              <span class="quick-tag" onclick="selectSubject('Biology')">Biology</span>
+              <span class="quick-tag" onclick="selectSubject('Mathematics')">Mathematics</span>
+              <span class="quick-tag" onclick="selectSubject('Social Science')">Social Science</span>
+              <span class="quick-tag" onclick="selectSubject('Computer Science')">Computer Science</span>
+            </div>
+          </label>
+
+          <label>
+            Topic Title / Chapter Name
+            <input id="topic" type="text" placeholder="e.g. Human Circulatory System & Heart Chambers" required>
+          </label>
+
+          <label>
+            Preferred Presentation Language
+            <input id="language" type="text" placeholder="e.g. English, Hindi, or Bilingual English/Hindi" value="English" required>
+          </label>
+
+          <label>
+            Syllabus Points & Special Instructions <span class="help">(Optional)</span>
+            <textarea id="notes" rows="4" placeholder="Any specific formulas, diagrams, misconceptions to address, or chapter sub-headings..."></textarea>
+          </label>
+        </div>
+
+        <!-- STEP 3: Schedule & Delivery -->
+        <div class="wizard-step-pane" id="stepPane3">
+          <h3 style="margin-bottom: 6px;">Step 3: Timeline & Delivery Preferences</h3>
+          <p class="muted" style="margin-bottom: 24px; font-size: 0.92rem;">Set when you need the presentation and how you'd like it delivered.</p>
+
+          <div class="grid2">
+            <label>
+              Date Needed By
+              <input id="neededBy" type="date" required>
+            </label>
+
+            <label>
+              Preferred Classroom Time / Period <span class="help">(Optional)</span>
+              <input id="preferredTime" type="time">
+            </label>
+          </div>
+
+          <!-- Dynamic Turnaround Notice -->
+          <div class="advisory-box" id="turnaroundNotice">
+            <div class="advisory-icon">📅</div>
+            <div>
+              <strong>Turnaround Notice:</strong>
+              <p class="muted" style="font-size: 0.88rem; margin-top: 2px;" id="turnaroundText">
+                Please allow <strong>3 to 5 days</strong> for our collegiate volunteer team to research, illustrate, and prepare the slide deck.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid2">
+            <label>
+              Expected Presentation Length
+              <select id="duration">
+                <option value="20–30 minutes" selected>20–30 minutes (Standard Class)</option>
+                <option value="15–20 minutes">15–20 minutes (Quick Primer)</option>
+                <option value="35–45 minutes">35–45 minutes (In-depth Double Period)</option>
+                <option value="Flexible based on topic">Flexible based on topic</option>
+              </select>
+            </label>
+
+            <label>
+              Delivery Method
+              <select id="delivery">
+                <option value="Email" selected>Email (.pptx & Google Slides)</option>
+                <option value="WhatsApp">WhatsApp Document Dispatch</option>
+                <option value="Both">Both (Email + WhatsApp)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <!-- STEP 4: Review & Submit -->
+        <div class="wizard-step-pane" id="stepPane4">
+          <h3 style="margin-bottom: 6px;">Step 4: Review Your Presentation Request</h3>
+          <p class="muted" style="margin-bottom: 18px; font-size: 0.92rem;">Please review your details before submitting to our volunteer queue.</p>
+
+          <div class="summary-card" id="reviewSummary">
+            <div class="summary-row">
+              <span class="summary-label">Teacher</span>
+              <span class="summary-value" id="revTeacher">—</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">Class & Board</span>
+              <span class="summary-value" id="revClassBoard">—</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">Subject & Topic</span>
+              <span class="summary-value" id="revSubjectTopic">—</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">Language</span>
+              <span class="summary-value" id="revLanguage">—</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">Target Date</span>
+              <span class="summary-value" id="revDate">—</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">Duration & Delivery</span>
+              <span class="summary-value" id="revDelivery">—</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">Special Notes</span>
+              <span class="summary-value" id="revNotes">—</span>
+            </div>
+          </div>
+
+          <div class="advisory-box">
+            <div class="advisory-icon">✨</div>
+            <div>
+              <strong>100% Free Educational Service</strong>
+              <p class="muted" style="font-size: 0.88rem; margin-top: 2px;">
+                Your request will be assigned to a student team member immediately. You can track progress in real-time from your Educator Dashboard.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Wizard Navigation Footer -->
+        <div class="wizard-nav">
+          <button type="button" id="prevBtn" class="btn secondary" style="visibility: hidden;">
+            ← Back
+          </button>
+          
+          <div style="display: flex; gap: 12px; align-items: center;">
+            <span id="wizardStepIndicator" class="muted" style="font-size: 0.88rem; font-family: var(--font-ui);">Step 1 of 4</span>
+            <button type="button" id="nextBtn" class="btn primary">
+              Next Step →
+            </button>
+            <button type="submit" id="submitBtn" class="btn primary" style="display: none;">
+              🚀 Submit Request
+            </button>
+          </div>
+        </div>
+
+        <p id="message" class="message" style="margin-top: 14px; text-align: center;"></p>
+      </form>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="js/app.js"></script>
+  <script type="module" src="js/request.js"></script>
+</body>
+</html>
