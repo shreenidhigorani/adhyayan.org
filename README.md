@@ -1,152 +1,56 @@
-# Adhyayan — Full-Stack Educational NGO Platform
+# Adhyayan — free visual presentations for teachers
 
-Service-based NGO platform empowering educators with custom, curriculum-aligned visual presentations (PPTs).
+Teachers request an educational presentation on a topic; a student volunteer team builds it and
+delivers it. **Supabase is the only backend platform** (Auth + Postgres + Storage). There is no Firebase.
 
----
-
-## 🏗️ Project Structure
-
-```text
+```
 adhyayan/
-├── backend/                  # Node.js & Express Backend API
-│   ├── routes/
-│   │   └── api.js            # Presentation requests, file upload, status & email endpoints
-│   ├── services/
-│   │   └── emailService.js   # Automated HTML email engine (Nodemailer)
-│   ├── .env.example          # Environment variables template
-│   ├── package.json          # Express, Multer, Nodemailer, @supabase/supabase-js
-│   └── server.js             # API server entry point
+├── frontend/            Static website (HTML/CSS/ES modules) — host anywhere
+│   ├── assets/          favicon.svg + put your logo.png here (see "Add your logo")
+│   ├── css/style.css
+│   └── js/              app.js (nav/footer/toasts), supabase.js (client + auth helpers + apiFetch),
+│                        auth.js, request.js, dashboard.js, request-details.js, profile.js,
+│                        admin.js, admin-request.js, deliverables.js, utils.js, supabase-config.js
+├── backend/             Node/Express API (needs SUPABASE_SERVICE_ROLE_KEY + SMTP)
+│   ├── routes/api.js    requests, upload, status, delete, contact, health
+│   ├── services/emailService.js
+│   └── test/            local API tests (fake Supabase)
 ├── supabase/
-│   └── schema.sql            # PostgreSQL schema, RLS policies, triggers, & Storage bucket
-├── frontend/                 # Static & Dynamic Modern Front-End
-│   ├── index.html            # Landing page with interactive sample slide deck modal
-│   ├── about.html            # About student volunteer team & mission
-│   ├── how-it-works.html     # 4-step educator guide
-│   ├── educators.html        # Presentation standards & curriculum guide
-│   ├── faq.html              # Frequently Asked Questions
-│   ├── contact.html          # Contact form connected to email API
-│   ├── register.html         # Teacher account registration
-│   ├── login.html            # Teacher account login
-│   ├── dashboard.html        # Teacher real-time request tracker & PPT downloads
-│   ├── request.html          # 4-step interactive presentation request wizard
-│   ├── request-details.html  # Teacher request status & download viewer
-│   ├── profile.html          # Educator profile management
-│   ├── admin-login.html      # Student volunteer login
-│   ├── admin-dashboard.html  # Volunteer pipeline queue & CSV export
-│   ├── admin-request.html    # Drag-and-drop PPT file uploader & dispatch tools
-│   ├── css/
-│   │   └── style.css         # Complete design system, glassmorphism & responsive UI
-│   └── js/
-│       ├── app.js            # Navigation, mobile drawer, toast engine, slide modal
-│       ├── supabase-config.js# Supabase URL & Anon Key config
-│       ├── supabase.js       # Supabase client & auth helpers
-│       ├── auth.js           # Supabase Auth logic
-│       ├── request.js        # 4-step wizard & submission logic
-│       ├── dashboard.js      # Teacher request tracking with Supabase real-time
-│       ├── request-details.js# Individual request status stepper & deliverable viewer
-│       ├── admin.js          # Volunteer pipeline with live search & CSV export
-│       ├── admin-request.js  # PPT file uploader to Supabase Storage & email dispatcher
-│       └── profile.js        # Profile management
-└── README.md
+│   ├── schema.sql              safe-to-re-run schema + RLS + Storage policies
+│   └── make-first-admin.sql    create your first admin (run manually)
+├── scripts/generate-frontend-config.js
+└── DEPLOYMENT.md        full deploy + Supabase recovery checklist
 ```
 
----
+## Run locally
 
-## ⚡ Quick Start Guide
-
-### 1. Supabase Setup (Database & Storage)
-
-1. Create a free project at [supabase.com](https://supabase.com).
-2. In your Supabase Dashboard, go to **SQL Editor**.
-3. Copy the entire contents of [`supabase/schema.sql`](file:///C:/Users/manit/.gemini/antigravity/scratch/adhyayan.org-main/supabase/schema.sql) and click **Run**.
-   * This automatically creates:
-     * `public.profiles` table with automatic user creation trigger.
-     * `public.requests` table with strict Row Level Security (RLS).
-     * `public.contact_inquiries` table.
-     * `presentations` Supabase Storage bucket with public download policies.
-4. Go to **Project Settings > API** and copy:
-   * **Project URL**
-   * **`anon` `public` key**
-   * **`service_role` `secret` key**
-
----
-
-### 2. Frontend Configuration
-
-Open [`frontend/js/supabase-config.js`](file:///C:/Users/manit/.gemini/antigravity/scratch/adhyayan.org-main/frontend/js/supabase-config.js) and paste your credentials:
-
-```javascript
-export const supabaseConfig = {
-  supabaseUrl: "https://YOUR-PROJECT-REF.supabase.co",
-  supabaseAnonKey: "YOUR-ANON-PUBLIC-KEY",
-  backendApiUrl: "http://localhost:3000/api"
-};
+```bash
+npm run install:backend                 # installs backend dependencies
+cp backend/.env.example backend/.env    # then fill in the values (see DEPLOYMENT.md)
+npm start                               # API + website on http://localhost:3000
+npm test --prefix backend               # local API tests (do not touch real Supabase)
 ```
 
----
+The website works without SMTP, but **no e-mails are sent** until SMTP is configured; the API
+says so honestly instead of claiming success.
 
-### 3. Backend Setup & Automated Email Service
+## Add your logo
 
-1. Navigate to the `backend` directory:
-   ```bash
-   cd backend
-   npm install
-   ```
+1. Save your logo as **`frontend/assets/logo.png`** (square, transparent background, ≥ 256×256 px).
+2. Refresh. It replaces the green "A" tile in the header, footer and volunteer portal. If the
+   file is missing, the "A" tile is shown, so nothing breaks.
+3. Optional: set `EMAIL_LOGO_URL=https://adhyayan.org/assets/logo.png` in `backend/.env` to show it
+   in e-mails. The pages already use `/assets/logo.png` as the social-sharing image.
+4. Using an SVG or a wide wordmark? See `frontend/assets/README.txt`.
 
-2. Copy `.env.example` to `.env`:
-   ```bash
-   cp .env.example .env
-   ```
+## Security model (short)
 
-3. Fill in your credentials in `backend/.env`:
-   ```env
-   PORT=3000
-   SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co
-   SUPABASE_SERVICE_ROLE_KEY=YOUR-SERVICE-ROLE-KEY
-   
-   # SMTP Email Credentials (Gmail, Resend, Brevo, SendGrid, etc.)
-   SMTP_HOST=smtp.gmail.com
-   SMTP_PORT=587
-   SMTP_USER=your-email@gmail.com
-   SMTP_PASS=your-app-password
-   SMTP_FROM="Adhyayan <notifications@adhyayan.org>"
-   ADMIN_NOTIFICATION_EMAIL=team@adhyayan.org
-   ```
+* New accounts are always `teacher`. Roles can only be changed from the Supabase SQL editor
+  (`supabase/make-first-admin.sql`); a database trigger and column privileges block self-promotion.
+* Row Level Security on every table; teachers see only their own requests; only admins update,
+  assign, upload, delete. The backend re-checks admin rights on every privileged call.
+* Storage bucket `presentations` is **private**; teachers get short-lived signed links for their own files only.
+* The `service_role` key lives only in `backend/.env`. The browser only has the public anon key.
 
-4. Start the backend server:
-   ```bash
-   npm start
-   # Or for hot-reloading: npm run dev
-   ```
-
----
-
-### 4. Create an Admin Account
-
-1. Register an account on the website at `register.html`.
-2. In your Supabase Dashboard > **Table Editor** > `profiles`:
-   * Change that user's `role` from `'teacher'` to `'admin'`.
-3. Now you can log in through `admin-login.html` to access the volunteer queue, upload slide decks, and manage requests!
-
----
-
-## 📧 Automated Email Notifications
-
-The backend includes built-in transactional HTML email dispatches:
-1. **Request Received Confirmation**: Sent to the teacher immediately upon submitting a request.
-2. **New Request Queue Alert**: Sent to the volunteer collective (`team@adhyayan.org`).
-3. **Presentation Ready & Download Link**: Sent to the teacher when a volunteer uploads a `.pptx` or attaches a deliverable link in the admin portal.
-4. **Status Update Alerts**: Sent when a request transitions pipeline stages.
-5. **Contact Inquiries**: Forwarded to the volunteer team.
-
----
-
-## 📊 Presentation Upload Workflow
-
-1. A student volunteer claims a request in `admin-dashboard.html`.
-2. In `admin-request.html`, the volunteer drags and drops the finished PowerPoint presentation (`.pptx`, `.ppt`, `.pdf`, `.zip`).
-3. Clicking **"Upload to Storage & Notify Teacher"**:
-   * Saves the file to the `presentations` bucket in Supabase Storage.
-   * Generates a public deliverable download URL.
-   * Updates the request status to **Ready**.
-   * Automatically sends the "Your Presentation is Ready" email with the download link directly to the teacher.
+Everything else (Supabase dashboard steps, redirect URLs, SMTP, hosting, custom domain, CORS,
+verification checklist) is in **DEPLOYMENT.md**.

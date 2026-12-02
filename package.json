@@ -1,16 +1,15 @@
 {
-  "name": "adhyayan.org-main",
+  "name": "adhyayan",
   "version": "1.0.0",
-  "description": "Service-based NGO platform empowering educators with custom, curriculum-aligned visual presentations (PPTs).",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
+  "private": true,
+  "description": "Adhyayan — free visual presentations for teachers. Static frontend + Node/Express API on Supabase.",
   "license": "ISC",
-  "type": "commonjs",
-  "dependencies": {
-    "@supabase/supabase-js": "^2.112.3"
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "install:backend": "npm --prefix backend install",
+    "start": "npm --prefix backend start",
+    "dev": "npm --prefix backend run dev",
+    "check": "npm --prefix backend run check",
+    "build:config": "node scripts/generate-frontend-config.js"
   }
 }

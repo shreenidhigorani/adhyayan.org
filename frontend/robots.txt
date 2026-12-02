@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /admin-login.html
+Disallow: /admin-dashboard.html
+Disallow: /admin-request.html
+Disallow: /dashboard.html
+Disallow: /profile.html
+Disallow: /request-details.html
+Disallow: /reset-password.html
+Disallow: /forgot-password.html
+Disallow: /login.html
+Disallow: /register.html
+
+Sitemap: https://adhyayan.org/sitemap.xml

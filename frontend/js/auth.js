@@ -1,360 +1,262 @@
-import { supabase, getUserProfile } from "./supabase.js";
+/**
+ * Authentication pages: register, login, admin login, forgot password, reset password.
+ * All behaviour lives here once; pages only include this module.
+ */
+
+import { supabase, getUserProfile, safeRedirect, signOutUser } from "./supabase.js";
+import { EMAIL_RE, passwordProblem, friendlyError } from "./utils.js";
 
 const msg = document.getElementById("message");
-const urlParams = new URLSearchParams(window.location.search);
-const redirectUrl = urlParams.get("redirect");
+msg?.setAttribute("role", "status");
+msg?.setAttribute("aria-live", "polite");
 
-// -------------------------------------------------------------
-// 1. Teacher Registration
-// -------------------------------------------------------------
+const params = new URLSearchParams(window.location.search);
+const redirectTo = params.get("redirect");
+
+function say(text, type) {
+  if (msg) {
+    msg.textContent = text || "";
+    msg.dataset.type = type || "";
+  }
+  if (text && type && window.showToast) window.showToast(text, type);
+}
+
+function busy(btn, label) {
+  if (!btn) return () => {};
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = label;
+  return () => { btn.disabled = false; btn.textContent = original; };
+}
+
+function authMessage(err) {
+  const m = String(err?.message || "");
+  if (/invalid login credentials/i.test(m)) return "Incorrect email or password.";
+  if (/email not confirmed/i.test(m)) return "Please confirm your email address first — check your inbox for the confirmation link.";
+  if (/already registered|already been registered|user_already_exists/i.test(m) || err?.code === "user_already_exists") {
+    return "An account with this email already exists. Try logging in instead.";
+  }
+  if (/rate limit|too many/i.test(m) || err?.status === 429) return "Too many attempts. Please wait a few minutes and try again.";
+  if (/password.*(short|weak|least)/i.test(m)) return "Please choose a stronger password.";
+  return friendlyError(err);
+}
+
+// -----------------------------------------------------------------------------
+// 1. Registration (always creates a teacher; the role is never sent from the browser)
+// -----------------------------------------------------------------------------
 document.getElementById("registerForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
+  const name = document.getElementById("name").value.trim();
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const confirm = document.getElementById("confirmPassword")?.value ?? password;
+  const whatsapp = document.getElementById("whatsapp").value.trim();
 
-  const registerBtn = document.getElementById("registerBtn");
-  if (registerBtn) {
-    registerBtn.disabled = true;
-    registerBtn.textContent = "Creating Account…";
-  }
-  if (msg) msg.textContent = "Setting up your educator account…";
+  if (name.length < 2 || name.length > 100) return say("Please enter your full name (2–100 characters).", "error");
+  if (!EMAIL_RE.test(email)) return say("Please enter a valid email address.", "error");
+  const pwProblem = passwordProblem(password);
+  if (pwProblem) return say(pwProblem, "error");
+  if (password !== confirm) return say("Passwords do not match.", "error");
+  if (whatsapp && !/^[+0-9 ()-]{7,20}$/.test(whatsapp)) return say("Please enter a valid WhatsApp number or leave it empty.", "error");
+
+  const done = busy(document.getElementById("registerBtn"), "Creating Account…");
+  say("Setting up your educator account…");
 
   try {
-    const name = document.getElementById("name").value.trim();
-    const email = document.getElementById("email").value.trim();
-    const password = document.getElementById("password").value;
-    const whatsapp = document.getElementById("whatsapp").value.trim();
-
-    // Sign up with Supabase Auth (metadata will trigger public.profiles creation)
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        data: {
-          name,
-          whatsapp,
-          role: "teacher"
-        }
-      }
+        data: { name, whatsapp },
+        emailRedirectTo: new URL("login.html", window.location.href).href,
+      },
     });
-
     if (error) throw error;
 
-    // Explicitly upsert profile record into public.profiles
-    if (data.user) {
-      await supabase.from("profiles").upsert({
-        id: data.user.id,
-        name,
-        email,
-        whatsapp,
-        role: "teacher"
-      });
+    // With e-mail confirmation on, an already-registered address returns a user with no identities.
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      done();
+      return say("An account with this email already exists. Try logging in instead.", "error");
     }
 
-    if (window.showToast) {
-      window.showToast("Account created successfully! Welcome to Adhyayan.", "success");
+    if (data.session) {
+      say("Account created! Welcome to Adhyayan.", "success");
+      setTimeout(() => window.location.assign(safeRedirect(redirectTo, "dashboard.html")), 900);
+    } else {
+      // Email confirmation is enabled in Supabase: the user must confirm before logging in.
+      say("Account created! Please check your email and click the confirmation link, then log in.", "success");
+      document.getElementById("registerBtn").textContent = "Check your email ✓";
     }
-
-    setTimeout(() => {
-      location.href = redirectUrl || "dashboard.html";
-    }, 1000);
-
   } catch (err) {
     console.error("Registration error:", err);
-    if (registerBtn) {
-      registerBtn.disabled = false;
-      registerBtn.textContent = "Create Account & Get Started";
-    }
-    if (msg) msg.textContent = err.message;
-    if (window.showToast) window.showToast(err.message, "error");
+    done();
+    say(authMessage(err), "error");
   }
 });
 
-// -------------------------------------------------------------
-// 2. Teacher Login
-// -------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// 2. Teacher login
+// -----------------------------------------------------------------------------
 document.getElementById("loginForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  if (!EMAIL_RE.test(email)) return say("Please enter a valid email address.", "error");
+  if (!password) return say("Please enter your password.", "error");
 
-  const loginBtn = document.getElementById("loginBtn");
-  if (loginBtn) {
-    loginBtn.disabled = true;
-    loginBtn.textContent = "Signing in…";
-  }
-  if (msg) msg.textContent = "Authenticating…";
+  const done = busy(document.getElementById("loginBtn"), "Signing in…");
+  say("Authenticating…");
 
   try {
-    const email = document.getElementById("email").value.trim();
-    const password = document.getElementById("password").value;
-
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password
-    });
-
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
 
-    if (window.showToast) {
-      window.showToast("Logged in successfully! Redirecting…", "success");
-    }
-
-    setTimeout(() => {
-      location.href = redirectUrl || "dashboard.html";
-    }, 1000);
-
+    const profile = await getUserProfile(data.user.id);
+    const fallback = profile?.role === "admin" ? "admin-dashboard.html" : "dashboard.html";
+    say("Logged in successfully! Redirecting…", "success");
+    setTimeout(() => window.location.assign(safeRedirect(redirectTo, fallback)), 600);
   } catch (err) {
     console.error("Login error:", err);
-    if (loginBtn) {
-      loginBtn.disabled = false;
-      loginBtn.textContent = "Sign In to Dashboard";
-    }
-    if (msg) msg.textContent = err.message;
-    if (window.showToast) window.showToast(err.message, "error");
+    done();
+    say(authMessage(err), "error");
   }
 });
 
-// -------------------------------------------------------------
-// 3. Admin & Volunteer Login
-// -------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// 3. Admin / volunteer login (role is verified from the database, not from the form)
+// -----------------------------------------------------------------------------
 document.getElementById("adminLoginForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  if (!EMAIL_RE.test(email)) return say("Please enter a valid email address.", "error");
+  if (!password) return say("Please enter your password.", "error");
 
-  const adminBtn = document.getElementById("adminLoginBtn");
-  if (adminBtn) {
-    adminBtn.disabled = true;
-    adminBtn.textContent = "Signing in…";
-  }
-  if (msg) msg.textContent = "Verifying volunteer credentials…";
+  const done = busy(document.getElementById("adminLoginBtn"), "Signing in…");
+  say("Verifying volunteer credentials…");
 
   try {
-    const email = document.getElementById("email").value.trim();
-    const password = document.getElementById("password").value;
-
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password
-    });
-
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
 
-    // Check user profile for admin role
-    const profile = await getUserProfile(data.user.uid || data.user.id);
-
+    const profile = await getUserProfile(data.user.id);
     if (!profile || profile.role !== "admin") {
-      await supabase.auth.signOut();
-      if (adminBtn) {
-        adminBtn.disabled = false;
-        adminBtn.textContent = "Sign In to Volunteer Dashboard";
-      }
-      const errorMsg = "Access restricted: This account does not have volunteer admin permissions.";
-      if (msg) msg.textContent = errorMsg;
-      if (window.showToast) window.showToast(errorMsg, "error");
-      return;
+      await signOutUser();
+      done();
+      return say("Access restricted: this account does not have volunteer admin permissions.", "error");
     }
-
-    if (window.showToast) {
-      window.showToast("Volunteer login successful!", "success");
-    }
-
-    setTimeout(() => {
-      location.href = "admin-dashboard.html";
-    }, 1000);
-
+    say("Volunteer login successful!", "success");
+    setTimeout(() => window.location.assign("admin-dashboard.html"), 600);
   } catch (err) {
     console.error("Admin login error:", err);
-    if (adminBtn) {
-      adminBtn.disabled = false;
-      adminBtn.textContent = "Sign In to Volunteer Dashboard";
-    }
-    if (msg) msg.textContent = err.message;
-    if (window.showToast) window.showToast(err.message, "error");
+    done();
+    say(authMessage(err), "error");
   }
 });
 
-// -------------------------------------------------------------
-// 4. Password Reset Email
-// -------------------------------------------------------------
-
+// -----------------------------------------------------------------------------
+// 4. Forgot password: send recovery e-mail
+// -----------------------------------------------------------------------------
 document.getElementById("resetRequestForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-
-  const resetBtn = document.getElementById("resetRequestBtn");
   const email = document.getElementById("resetEmail").value.trim();
+  if (!EMAIL_RE.test(email)) return say("Please enter a valid email address.", "error");
 
-  const role =
-    new URLSearchParams(window.location.search).get("role") || "teacher";
-
-  if (resetBtn) {
-    resetBtn.disabled = true;
-    resetBtn.textContent = "Sending…";
-  }
-
-  if (msg) {
-    msg.textContent = "Sending password reset email…";
-  }
+  const role = params.get("role") === "admin" ? "admin" : "teacher";
+  const done = busy(document.getElementById("resetRequestBtn"), "Sending…");
+  say("Sending password reset email…");
 
   try {
-    const resetRedirectUrl =
-      `${window.location.origin}/frontend/reset-password.html?role=${role}`;
-
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: resetRedirectUrl
-    });
-
+    // This exact URL must be listed under Supabase > Authentication > URL Configuration > Redirect URLs.
+    const redirect = new URL(`reset-password.html?role=${role}`, window.location.href).href;
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: redirect });
     if (error) throw error;
 
-    if (msg) {
-      msg.textContent =
-        "Password reset email sent. Please check your inbox.";
-    }
-
-    if (window.showToast) {
-      window.showToast(
-        "Password reset email sent. Check your inbox.",
-        "success"
-      );
-    }
-
-    if (resetBtn) {
-      resetBtn.textContent = "Email Sent ✓";
-    }
-
+    say("If an account exists for this address, a reset link is on its way. Please check your inbox (and spam folder).", "success");
+    document.getElementById("resetRequestBtn").textContent = "Email Sent ✓";
   } catch (err) {
     console.error("Password reset error:", err);
-
-    if (resetBtn) {
-      resetBtn.disabled = false;
-      resetBtn.textContent = "Send Reset Link";
-    }
-
-    if (msg) {
-      msg.textContent = err.message;
-    }
-
-    if (window.showToast) {
-      window.showToast(err.message, "error");
-    }
+    done();
+    say(authMessage(err), "error");
   }
 });
 
-// -------------------------------------------------------------
-// 5. Update Password
-// -------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// 5. Reset password (arrives from the recovery e-mail link)
+// -----------------------------------------------------------------------------
+const resetForm = document.getElementById("resetPasswordForm");
 
-document.getElementById("resetPasswordForm")?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-
+if (resetForm) {
   const updateBtn = document.getElementById("updatePasswordBtn");
-  const newPassword = document.getElementById("newPassword").value;
-  const confirmPassword = document.getElementById("confirmPassword").value;
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const linkError = hash.get("error_description") || params.get("error_description");
+  const looksLikeRecovery = hash.get("type") === "recovery" || params.has("code");
+  let recoveryReady = false;
 
-  if (newPassword !== confirmPassword) {
-    if (msg) msg.textContent = "Passwords do not match.";
-    if (window.showToast) {
-      window.showToast("Passwords do not match.", "error");
-    }
-    return;
-  }
-
-  if (newPassword.length < 6) {
-    if (msg) {
-      msg.textContent = "Password must be at least 6 characters long.";
-    }
-
-    if (window.showToast) {
-      window.showToast(
-        "Password must be at least 6 characters long.",
-        "error"
-      );
-    }
-    return;
-  }
-
-  if (updateBtn) {
+  const expired = (text) => {
     updateBtn.disabled = true;
-    updateBtn.textContent = "Updating…";
-  }
+    msg.innerHTML = "";
+    msg.append(`${text} `);
+    const a = document.createElement("a");
+    a.href = `forgot-password.html?role=${params.get("role") === "admin" ? "admin" : "teacher"}`;
+    a.textContent = "Request a new reset link";
+    msg.append(a);
+    msg.dataset.type = "error";
+  };
 
-  if (msg) msg.textContent = "Checking recovery session…";
+  if (linkError || hash.get("error")) {
+    expired("This password reset link is invalid or has expired.");
+  } else {
+    updateBtn.disabled = true;
+    say("Verifying your reset link…");
 
-  try {
-    // Make sure the recovery session exists
-    const { data: sessionData, error: sessionError } =
-      await supabase.auth.getSession();
+    const markReady = () => {
+      recoveryReady = true;
+      updateBtn.disabled = false;
+      say("");
+    };
 
-    if (sessionError) throw sessionError;
-
-    if (!sessionData.session) {
-      throw new Error(
-        "Password recovery session is missing or has expired. Please request a new reset link."
-      );
-    }
-
-    if (msg) msg.textContent = "Updating your password…";
-
-    const { error } = await supabase.auth.updateUser({
-      password: newPassword
+    supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") setTimeout(markReady, 0);
     });
 
-    if (error) throw error;
-
-    if (msg) {
-      msg.textContent =
-        "Password updated successfully! You can now log in.";
-    }
-
-    if (window.showToast) {
-      window.showToast(
-        "Password updated successfully!",
-        "success"
-      );
-    }
-
-    if (updateBtn) {
-      updateBtn.textContent = "Password Updated ✓";
-    }
-
-    // Sign out of the recovery session before returning to login
-    await supabase.auth.signOut();
-
-    const role =
-  new URLSearchParams(window.location.search).get("role") || "teacher";
-
-  setTimeout(() => {
-    window.location.href =
-    role === "admin" ? "admin-login.html" : "login.html";
-  }, 1500);
-
-  } catch (err) {
-    console.error("Password update error:", err);
-
-    if (updateBtn) {
-      updateBtn.disabled = false;
-      updateBtn.textContent = "Update Password";
-    }
-
-    if (msg) msg.textContent = err.message;
-
-    if (window.showToast) {
-      window.showToast(err.message, "error");
-    }
+    // getSession() waits until the URL token has been processed.
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session && (looksLikeRecovery || recoveryReady)) markReady();
+      else if (!recoveryReady) setTimeout(() => {
+        if (!recoveryReady) expired("This password reset link is invalid or has expired.");
+      }, 2500);
+    });
   }
-});
 
+  resetForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!recoveryReady) return;
+    const newPassword = document.getElementById("newPassword").value;
+    const confirmPassword = document.getElementById("confirmPassword").value;
 
-// -------------------------------------------------------------
-// 6. Handle Supabase Password Recovery Session
-// -------------------------------------------------------------
+    const problem = passwordProblem(newPassword);
+    if (problem) return say(problem, "error");
+    if (newPassword !== confirmPassword) return say("Passwords do not match.", "error");
 
-if (document.getElementById("resetPasswordForm")) {
-  supabase.auth.onAuthStateChange((event, session) => {
-    if (event === "PASSWORD_RECOVERY") {
-      console.log("Password recovery session detected.");
+    const done = busy(updateBtn, "Updating…");
+    try {
+      const { data: s } = await supabase.auth.getSession();
+      if (!s.session) throw new Error("Your reset link has expired. Please request a new one.");
 
-      if (!session) {
-        if (msg) {
-          msg.textContent =
-            "Password recovery session is invalid or expired.";
-        }
-      }
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+
+      say("Password updated successfully! Redirecting to login…", "success");
+      updateBtn.textContent = "Password Updated ✓";
+      await signOutUser();
+      const role = params.get("role") === "admin" ? "admin-login.html" : "login.html";
+      setTimeout(() => window.location.assign(role), 1500);
+    } catch (err) {
+      console.error("Password update error:", err);
+      done();
+      if (/expired|session/i.test(err.message)) expired("Your reset link has expired.");
+      else say(/same password/i.test(err.message) ? "Please choose a password different from your old one." : authMessage(err), "error");
     }
   });
 }

@@ -3,8 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#4c7b74">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <meta name="robots" content="noindex, nofollow">
   <title>Create Account | Adhyayan</title>
   <meta name="description" content="Register as an educator on Adhyayan to request free visual learning presentations for your students.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Playfair+Display:ital,wght@0,600..800;1,600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -28,7 +34,12 @@
 
       <label>
         Password
-        <input id="password" type="password" placeholder="At least 6 characters" minlength="6" required autocomplete="new-password">
+        <input id="password" type="password" placeholder="8+ characters, with a letter and a number" minlength="8" required autocomplete="new-password">
+      </label>
+
+      <label>
+        Confirm Password
+        <input id="confirmPassword" type="password" placeholder="Re-enter your password" minlength="8" required autocomplete="new-password">
       </label>
 
       <label>

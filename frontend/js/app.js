@@ -9,6 +9,8 @@ window.showToast = function(message, type = "info", duration = 4000) {
   if (!container) {
     container = document.createElement("div");
     container.id = "toastContainer";
+    container.setAttribute("role", "status");
+    container.setAttribute("aria-live", "polite");
     document.body.appendChild(container);
   }
 
@@ -45,15 +47,30 @@ function escapeHtml(v = "") {
 // 3. Navigation Bar & Drawer Rendering
 const currentPage = window.location.pathname.split("/").pop() || "index.html";
 
+// Logo: drop your file at frontend/assets/logo.png (square PNG/SVG works best).
+// If the file is missing the original "A" tile is shown, so nothing ever looks broken.
+const LOGO_SRC = "assets/logo.png";
+
+function brandIcon(size) {
+  const style = size ? ` style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.55)}px;"` : "";
+  return `<span class="brand-icon"${style} aria-hidden="true"><span class="brand-letter">A</span><img class="brand-logo" src="${LOGO_SRC}" alt="" onload="this.parentNode.classList.add('has-logo')" onerror="this.remove()"></span>`;
+}
+
+// Cheap, SDK-free hint that a Supabase session exists (real checks happen on protected pages).
+let hasSessionHint = false;
+try {
+  hasSessionHint = Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
+} catch (e) { /* storage unavailable */ }
+
 const navTemplate = `
 <nav>
-  <a class="brand" href="index.html">
-    <div class="brand-icon">A</div>
-    <span>Adhyayan</span>
+  <a class="brand" href="index.html" aria-label="Adhyayan home">
+    ${brandIcon()}
+    <span class="brand-text">Adhyayan</span>
     <span class="brand-badge">NGO</span>
   </a>
 
-  <div class="links">
+  <div class="links" id="primaryLinks">
     <a href="index.html" class="${currentPage === 'index.html' || currentPage === '' ? 'active' : ''}">Home</a>
     <a href="about.html" class="${currentPage === 'about.html' ? 'active' : ''}">About</a>
     <a href="how-it-works.html" class="${currentPage === 'how-it-works.html' ? 'active' : ''}">How It Works</a>
@@ -64,9 +81,10 @@ const navTemplate = `
 
 <div class="nav-actions">
 
-  <a href="login.html" class="btn sm secondary ${currentPage === 'login.html' ? 'active' : ''}">
-    Teacher Login
-  </a>
+  ${hasSessionHint
+    ? `<a href="dashboard.html" class="btn sm secondary ${currentPage === 'dashboard.html' ? 'active' : ''}">My Dashboard</a>
+  <button type="button" class="btn sm secondary" data-logout>Log out</button>`
+    : `<a href="login.html" class="btn sm secondary ${currentPage === 'login.html' ? 'active' : ''}">Teacher Login</a>`}
 
   <a class="navcta" href="request.html">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
@@ -74,7 +92,7 @@ const navTemplate = `
     </a>
   </div>
 
-  <button id="menu" aria-label="Toggle navigation menu">
+  <button id="menu" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobileDrawer">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
   </button>
 </nav>
@@ -89,7 +107,7 @@ const navTemplate = `
     <a href="contact.html" class="${currentPage === 'contact.html' ? 'active' : ''}">Contact Us</a>
     <hr style="border:0; border-top: 1px solid var(--line); margin: 8px 0;">
     <a href="dashboard.html">Educator Dashboard</a>
-    <a href="login.html">Login / Register</a>
+    ${hasSessionHint ? '<button type="button" data-logout>Log out</button>' : '<a href="login.html">Login / Register</a>'}
     <a href="request.html" class="btn primary" style="margin-top: 8px; color:#fff !important;">Request a Presentation</a>
   </div>
 </div>
@@ -100,9 +118,9 @@ const footerTemplate = `
 <footer>
   <div class="footer-grid">
     <div class="footer-col">
-      <a class="brand" href="index.html" style="margin-bottom: 14px;">
-        <div class="brand-icon">A</div>
-        <span>Adhyayan</span>
+      <a class="brand" href="index.html" style="margin-bottom: 14px;" aria-label="Adhyayan home">
+        ${brandIcon()}
+        <span class="brand-text">Adhyayan</span>
       </a>
       <p class="muted" style="font-size: 0.92rem; margin-top: 10px; line-height: 1.6;">
         A student-led educational initiative delivering beautifully structured visual presentations to empower teachers and ignite classroom curiosity.
@@ -140,7 +158,7 @@ const footerTemplate = `
   </div>
 
   <div class="footer-bottom">
-    <div>© 2026 Adhyayan Educational Initiative. Free resource for educators in need.</div>
+    <div>© ${new Date().getFullYear()} Adhyayan Educational Initiative. Free resource for educators in need.</div>
     <div style="display: flex; gap: 16px;">
       <span>3–5 Day Turnaround</span>
       <span>•</span>
@@ -158,28 +176,53 @@ if (navTarget) navTarget.insertAdjacentHTML("afterbegin", navTemplate);
 const footTarget = document.getElementById("footer");
 if (footTarget) footTarget.insertAdjacentHTML("afterbegin", footerTemplate);
 
-// Mobile Drawer Interaction
+// Accessibility: skip link + landmark id
+const mainEl = document.querySelector("main");
+if (mainEl) {
+  mainEl.id = mainEl.id || "main";
+  mainEl.setAttribute("tabindex", "-1");
+  document.body.insertAdjacentHTML("afterbegin", `<a class="skip-link" href="#${mainEl.id}">Skip to main content</a>`);
+}
+
+// Mobile drawer
 const menuBtn = document.getElementById("menu");
 const mobileDrawer = document.getElementById("mobileDrawer");
+
+function setDrawer(open) {
+  if (!mobileDrawer || !menuBtn) return;
+  mobileDrawer.classList.toggle("open", open);
+  menuBtn.setAttribute("aria-expanded", String(open));
+}
 
 if (menuBtn && mobileDrawer) {
   menuBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    mobileDrawer.classList.toggle("open");
+    setDrawer(!mobileDrawer.classList.contains("open"));
   });
-
   mobileDrawer.addEventListener("click", (e) => {
-    if (e.target === mobileDrawer) {
-      mobileDrawer.classList.remove("open");
-    }
+    if (e.target === mobileDrawer || e.target.closest("a")) setDrawer(false);
   });
-
+  document.addEventListener("click", (e) => {
+    if (mobileDrawer.classList.contains("open") && !e.target.closest("#mobileDrawer, #menu")) setDrawer(false);
+  });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && mobileDrawer.classList.contains("open")) {
-      mobileDrawer.classList.remove("open");
-    }
+    if (e.key === "Escape" && mobileDrawer.classList.contains("open")) { setDrawer(false); menuBtn.focus(); }
   });
 }
+
+// Log out from any public page (loads the auth module only when needed)
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-logout]");
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    const { signOutUser } = await import("./supabase.js");
+    await signOutUser();
+  } catch (err) {
+    console.warn("Sign-out failed", err);
+  }
+  window.location.href = "index.html";
+});
 
 // 5. Interactive Sample Presentation Showcase Engine
 window.sampleDecks = [
