@@ -3,8 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#4c7b74">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="canonical" href="https://adhyayan.org/contact.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Adhyayan">
+  <meta property="og:title" content="Contact Us | Adhyayan">
+  <meta property="og:description" content="Get in touch with the Adhyayan student volunteer team for feedback, school partnerships, or presentation inquiries.">
+  <meta property="og:url" content="https://adhyayan.org/contact.html">
+  <meta property="og:image" content="https://adhyayan.org/assets/logo.png">
+  <meta name="twitter:card" content="summary">
   <title>Contact Us | Adhyayan</title>
   <meta name="description" content="Get in touch with the Adhyayan student volunteer team for feedback, school partnerships, or presentation inquiries.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Playfair+Display:ital,wght@0,600..800;1,600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -89,12 +102,12 @@
   <script src="js/app.js"></script>
   <script type="module">
     import { supabase, BACKEND_URL } from "./js/supabase.js";
+    import { EMAIL_RE, friendlyError } from "./js/utils.js";
 
     document.getElementById("contactForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const form = e.target;
       const btn = document.getElementById("contactSubmitBtn");
-      btn.disabled = true;
-      btn.textContent = "Sending…";
 
       const payload = {
         name: document.getElementById("cName").value.trim(),
@@ -103,23 +116,37 @@
         message: document.getElementById("cMessage").value.trim()
       };
 
+      if (payload.name.length < 2) return window.showToast("Please enter your name.", "warning");
+      if (!EMAIL_RE.test(payload.email)) return window.showToast("Please enter a valid email address.", "warning");
+      if (payload.message.length < 5) return window.showToast("Please write a short message (at least 5 characters).", "warning");
+
+      btn.disabled = true;
+      btn.textContent = "Sending…";
+
       try {
-        // Send via backend API (which sends automated email to volunteer inbox)
+        let res = null;
         try {
-          await fetch(`${BACKEND_URL}/contact`, {
+          res = await fetch(`${BACKEND_URL}/contact`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
           });
-        } catch (apiErr) {
-          // Direct Supabase fallback
-          await supabase.from("contact_inquiries").insert([payload]);
+        } catch (networkErr) {
+          // Server unreachable: store the message directly (the e-mail alert will be skipped).
+          const { error } = await supabase.from("contact_inquiries").insert([payload]);
+          if (error) throw error;
+          window.showToast("Thank you! Your message was saved. (Email alert to the team is delayed.)", "success", 6000);
+          form.reset();
+          return;
         }
 
-        window.showToast("Thank you! Your message has been sent to our student team.", "success");
-        e.target.reset();
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || "Your message could not be sent.");
+
+        window.showToast("Thank you! Your message has been received by our student team.", "success");
+        form.reset();
       } catch (err) {
-        window.showToast("Could not send message: " + err.message, "error");
+        window.showToast("Could not send message: " + friendlyError(err), "error");
       } finally {
         btn.disabled = false;
         btn.textContent = "Send Message";

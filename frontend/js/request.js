@@ -1,4 +1,5 @@
-import { supabase, onAuthStateChanged, getUserProfile, BACKEND_URL } from "./supabase.js";
+import { supabase, requireUser, apiFetch, apiErrorMessage, ApiNetworkError } from "./supabase.js";
+import { localISODate, friendlyError } from "./utils.js";
 
 // Global quick subject selector helper
 window.selectSubject = function(subjectName) {
@@ -26,39 +27,23 @@ const dateInput = document.getElementById("neededBy");
 if (dateInput) {
   const defaultDate = new Date();
   defaultDate.setDate(defaultDate.getDate() + 5);
-  dateInput.min = new Date().toISOString().split("T")[0];
-  dateInput.value = defaultDate.toISOString().split("T")[0];
+  dateInput.min = localISODate();
+  dateInput.value = localISODate(defaultDate);
 }
 
-// 1. Auth Listener & Profile Pre-filling
-onAuthStateChanged(async (user) => {
-  if (!user) {
-    if (window.showToast) {
-      window.showToast("Please log in or register to submit a request.", "warning");
-    }
-    setTimeout(() => {
-      window.location.href = "login.html?redirect=request.html";
-    }, 1500);
-    return;
-  }
+// 1. Auth guard & profile pre-filling
+const draftKey = () => `adhyayan_request_draft_${currentUser?.id || "anon"}`;
 
-  currentUser = user;
+(async function init() {
+  const session = await requireUser({ role: "teacher" });
+  if (!session) return;
+  currentUser = session.user;
 
-  // Attempt to pre-fill teacher's name from Supabase user profile
-  try {
-    const profile = await getUserProfile(user.id);
-    if (profile && profile.name) {
-      const nameInput = document.getElementById("teacherName");
-      if (nameInput && !nameInput.value) {
-        nameInput.value = profile.name;
-      }
-    }
-  } catch (e) {
-    console.warn("Could not prefill user profile", e);
-  }
+  const nameInput = document.getElementById("teacherName");
+  if (session.profile?.name && nameInput && !nameInput.value) nameInput.value = session.profile.name;
 
   loadDraft();
-});
+})();
 
 // 2. Chip / Pill Radio Sync
 document.querySelectorAll("input[name='gradeChip']").forEach(radio => {
@@ -88,9 +73,10 @@ function checkTurnaroundNotice() {
   const noticeText = document.getElementById("turnaroundText");
   if (!dateInput || !noticeBox || !noticeText) return;
 
-  const targetDate = new Date(dateInput.value);
-  const today = new Date();
-  const diffDays = Math.ceil((targetDate - today) / (1000 * 60 * 60 * 24));
+  if (!dateInput.value) return;
+  const [y, m, d] = dateInput.value.split("-").map(Number);
+  const now = new Date();
+  const diffDays = Math.round((new Date(y, m - 1, d) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
 
   if (diffDays < 3) {
     noticeBox.className = "advisory-box warning";
@@ -200,6 +186,11 @@ function validateStep(step) {
       document.getElementById("neededBy")?.focus();
       return false;
     }
+    if (date < localISODate()) {
+      if (window.showToast) window.showToast("The needed-by date cannot be in the past.", "warning");
+      document.getElementById("neededBy")?.focus();
+      return false;
+    }
     return true;
   }
 
@@ -234,12 +225,12 @@ function saveDraft() {
     delivery: document.getElementById("delivery")?.value || "Email",
     notes: document.getElementById("notes")?.value || ""
   };
-  localStorage.setItem("adhyayan_request_draft", JSON.stringify(draft));
+  try { localStorage.setItem(draftKey(), JSON.stringify(draft)); } catch { /* storage unavailable */ }
 }
 
 function loadDraft() {
   try {
-    const saved = localStorage.getItem("adhyayan_request_draft");
+    const saved = localStorage.getItem(draftKey());
     if (!saved) return;
     const draft = JSON.parse(saved);
 
@@ -271,107 +262,102 @@ form?.querySelectorAll("input, select, textarea").forEach(el => {
   el.addEventListener("change", saveDraft);
 });
 
-// 7. Form Submission to Supabase & Automated Email Service
+// 7. Form submission
+let isSubmitting = false;
+
 form?.addEventListener("submit", async (e) => {
   e.preventDefault();
 
+  // Pressing Enter on an earlier step must move forward, not submit a half-filled form.
+  if (currentStep < totalSteps) {
+    if (validateStep(currentStep)) goToStep(currentStep + 1);
+    return;
+  }
+  for (let step = 1; step < totalSteps; step++) {
+    if (!validateStep(step)) { goToStep(step); return; }
+  }
+
+  if (isSubmitting) return;
   if (!currentUser) {
-    if (window.showToast) window.showToast("Please log in before submitting.", "error");
+    window.showToast?.("Please log in before submitting.", "error");
     return;
   }
 
+  isSubmitting = true;
   submitBtn.disabled = true;
-  submitBtn.innerHTML = `⏳ Submitting to Queue…`;
+  submitBtn.textContent = "⏳ Submitting to Queue…";
   if (msg) msg.textContent = "Submitting your presentation request…";
 
-  const requestPayload = {
-    userId: currentUser.id,
-    teacherName: document.getElementById("teacherName").value.trim(),
-    teacherEmail: currentUser.email,
-    className: document.getElementById("className").value.trim(),
+  const val = (id) => document.getElementById(id).value.trim();
+  const payload = {
+    teacherName: val("teacherName"),
+    className: val("className"),
     board: document.getElementById("board").value,
-    subject: document.getElementById("subject").value.trim(),
-    topic: document.getElementById("topic").value.trim(),
-    language: document.getElementById("language").value.trim(),
-    neededBy: document.getElementById("neededBy").value,
-    preferredTime: document.getElementById("preferredTime").value,
+    subject: val("subject"),
+    topic: val("topic"),
+    language: val("language"),
+    neededBy: val("neededBy"),
+    preferredTime: val("preferredTime"),
     duration: document.getElementById("duration").value,
     delivery: document.getElementById("delivery").value,
-    notes: document.getElementById("notes").value.trim()
+    notes: val("notes"),
   };
 
   try {
-    let newRequestId = null;
+    let requestId = null;
+    let emailNote = "";
 
-    // Try backend API first to trigger automated emails
     try {
-  const { data: { session }, error: sessionError } =
-    await supabase.auth.getSession();
-
-  if (sessionError || !session) {
-    throw new Error("You are not logged in. Please log in again.");
-  }
-
-  const accessToken = session.access_token;
-
-  const res = await fetch(`${BACKEND_URL}/requests`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${accessToken}`
-    },
-    body: JSON.stringify(requestPayload)
-  });
-      const resJson = await res.json();
-      if (res.ok && resJson.id) {
-        newRequestId = resJson.id;
+      const res = await apiFetch("/requests", { method: "POST", json: payload });
+      if (res.ok && res.data?.id) {
+        requestId = res.data.id;
+        const sent = res.data.emails?.confirmation?.sent;
+        emailNote = sent ? " A confirmation email is on its way." : " (Email notifications are currently unavailable, but your request is saved.)";
+      } else if (res.status === 409 && res.data?.id) {
+        requestId = res.data.id; // already submitted a moment ago — just open it
+      } else {
+        throw new Error(apiErrorMessage(res));
       }
     } catch (apiErr) {
-      console.warn("Backend API not reachable, inserting directly via Supabase client", apiErr);
-    }
+      if (!(apiErr instanceof ApiNetworkError)) throw apiErr;
 
-    // Direct Supabase insert fallback if backend API was offline
-    if (!newRequestId) {
+      // The Adhyayan server is unreachable: save directly. Row Level Security still protects the data.
+      console.warn("Backend unreachable — saving directly to Supabase.", apiErr);
       const { data, error } = await supabase
         .from("requests")
         .insert([{
           user_id: currentUser.id,
-          teacher_name: requestPayload.teacherName,
-          teacher_email: requestPayload.teacherEmail,
-          class_name: requestPayload.className,
-          board: requestPayload.board,
-          subject: requestPayload.subject,
-          topic: requestPayload.topic,
-          language: requestPayload.language,
-          needed_by: requestPayload.neededBy,
-          preferred_time: requestPayload.preferredTime || null,
-          duration: requestPayload.duration,
-          delivery: requestPayload.delivery,
-          notes: requestPayload.notes || null,
-          status: "open"
+          teacher_name: payload.teacherName,
+          teacher_email: currentUser.email,
+          class_name: payload.className,
+          board: payload.board,
+          subject: payload.subject,
+          topic: payload.topic,
+          language: payload.language,
+          needed_by: payload.neededBy,
+          preferred_time: payload.preferredTime || null,
+          duration: payload.duration,
+          delivery: payload.delivery,
+          notes: payload.notes || null,
+          status: "open",
         }])
-        .select()
+        .select("id")
         .single();
-
       if (error) throw error;
-      newRequestId = data.id;
+      requestId = data.id;
+      emailNote = " (Email notifications could not be sent right now, but your request is saved.)";
     }
 
-    localStorage.removeItem("adhyayan_request_draft");
-    
-    if (window.showToast) {
-      window.showToast("Request submitted successfully! Confirmation email sent.", "success");
-    }
-
-    setTimeout(() => {
-      location.href = "request-details.html?id=" + newRequestId;
-    }, 1200);
-
+    try { localStorage.removeItem(draftKey()); } catch { /* ignore */ }
+    window.showToast?.("Request submitted successfully!" + emailNote, "success", 6000);
+    setTimeout(() => { location.href = "request-details.html?id=" + encodeURIComponent(requestId); }, 1200);
   } catch (err) {
     console.error("Submit error", err);
+    isSubmitting = false;
     submitBtn.disabled = false;
-    submitBtn.innerHTML = `🚀 Submit Request`;
-    if (msg) msg.textContent = "Error: " + err.message;
-    if (window.showToast) window.showToast("Submission failed: " + err.message, "error");
+    submitBtn.textContent = "🚀 Submit Request";
+    const text = friendlyError(err);
+    if (msg) msg.textContent = "Error: " + text;
+    window.showToast?.("Submission failed: " + text, "error");
   }
 });

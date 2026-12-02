@@ -1,6 +1,7 @@
 node_modules/
-.firebase/
-firebase-debug.log
 .env
 .env.*
+!.env.example
+*.log
 .DS_Store
+.vscode/

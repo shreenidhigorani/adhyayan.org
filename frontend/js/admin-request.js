@@ -1,379 +1,306 @@
-import { supabase, onAuthStateChanged, getUserProfile, BACKEND_URL } from "./supabase.js";
+/** Admin: manage one request — status, assignment, notes, upload / link a presentation, delete. */
+
+import { supabase, requireUser, apiFetch, apiErrorMessage, ApiNetworkError } from "./supabase.js";
+import { escapeHtml, STATUS, formatDate, errorState, friendlyError } from "./utils.js";
+import { resolveDeliverable, storagePathOf } from "./deliverables.js";
 
 const id = new URLSearchParams(location.search).get("id");
 const box = document.getElementById("adminDetails");
 
+const ALLOWED_EXT = [".pptx", ".ppt", ".pdf"];
+const MAX_BYTES = 50 * 1024 * 1024;
+
 let selectedFile = null;
+let channel = null;
+let editing = false; // don't re-render while an admin is typing
 
-onAuthStateChanged(async (user) => {
-  if (!user) {
-    location.href = "admin-login.html";
-    return;
-  }
+async function init() {
+  const session = await requireUser({ role: "admin", loginPage: "admin-login.html" });
+  if (!session) return;
 
-  // Admin permission verification
-  try {
-    const profile = await getUserProfile(user.id);
-    if (!profile || profile.role !== "admin") {
-      location.href = "admin-login.html";
-      return;
-    }
-  } catch (err) {
-    location.href = "admin-login.html";
-    return;
-  }
-
-  if (!id) {
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
     box.innerHTML = `
       <div class="empty">
         <h3>Invalid Request</h3>
-        <p class="muted">No presentation ID provided.</p>
+        <p class="muted">No valid presentation ID was provided.</p>
         <a href="admin-dashboard.html" class="btn primary" style="margin-top:16px;">Return to Queue</a>
-      </div>
-    `;
+      </div>`;
     return;
   }
 
   await loadAdminRequest();
 
-  // Subscribe to real-time updates on this request
-  supabase
+  channel = supabase
     .channel(`admin-req-${id}`)
-    .on(
-      "postgres_changes",
-      {
-        event: "*",
-        schema: "public",
-        table: "requests",
-        filter: `id=eq.${id}`
-      },
-      () => {
-        loadAdminRequest();
-      }
-    )
+    .on("postgres_changes", { event: "*", schema: "public", table: "requests", filter: `id=eq.${id}` }, () => {
+      if (!editing) loadAdminRequest();
+    })
     .subscribe();
-});
+  window.addEventListener("pagehide", () => channel && supabase.removeChannel(channel));
+}
+
+function validateFile(file) {
+  const ext = "." + (file.name.split(".").pop() || "").toLowerCase();
+  if (!ALLOWED_EXT.includes(ext)) return "Only .pptx, .ppt and .pdf files are allowed.";
+  if (file.size === 0) return "This file is empty.";
+  if (file.size > MAX_BYTES) return "File is too large (maximum 50 MB).";
+  return "";
+}
 
 async function loadAdminRequest() {
   try {
-    const { data, error } = await supabase
-      .from("requests")
-      .select("*")
-      .eq("id", id)
-      .single();
-
-    if (error || !data) {
+    const { data, error } = await supabase.from("requests").select("*").eq("id", id).maybeSingle();
+    if (error) throw error;
+    if (!data) {
       box.innerHTML = `
         <div class="empty">
           <div class="empty-icon">❌</div>
           <h3>Request Not Found</h3>
-          <p class="muted">This presentation request does not exist in Supabase.</p>
+          <p class="muted">This presentation request does not exist (it may have been deleted).</p>
           <a href="admin-dashboard.html" class="btn primary" style="margin-top:16px;">Return to Queue</a>
-        </div>
-      `;
+        </div>`;
       return;
     }
-
-    const status = data.status || "open";
-    const deliverableUrl = data.deliverable_url || "";
-    const adminNotes = data.admin_notes || "";
-
-    // Generate pre-filled dispatch messages
-    const teacherName = data.teacher_name || "Educator";
-    const topic = data.topic || "Presentation";
-    const emailSubject = encodeURIComponent(`Adhyayan: Your presentation on "${topic}" is ready!`);
-    const emailBody = encodeURIComponent(
-      `Dear ${teacherName},\n\n` +
-      `We are pleased to share that our student volunteer team has prepared your custom presentation on "${topic}" for ${data.class_name} (${data.board}).\n\n` +
-      `You can download your editable slides here:\n${deliverableUrl || "[Download link attached]"}\n\n` +
-      `Thank you for empowering your classroom with visual learning!\n\n` +
-      `Warm regards,\nAdhyayan Student Volunteer Team\nhttps://adhyayan.org`
-    );
-
-    const waMessage = encodeURIComponent(
-      `Hello ${teacherName}! 👋 Your Adhyayan presentation on "${topic}" is ready! 🎓\n\n` +
-      `Download your editable slides here: ${deliverableUrl || "[Slide Link]"}\n\n` +
-      `Best wishes for your upcoming lesson!\n— Adhyayan Student Team`
-    );
-
-    box.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px; margin-bottom: 24px;">
-        <div>
-          <span class="eyebrow">MANAGE PRESENTATION REQUEST</span>
-          <h1 style="font-size: 2.1rem; margin-top: 4px;">${safe(data.topic)}</h1>
-          <div style="display:flex; gap:8px; margin-top: 8px; flex-wrap:wrap;">
-            <span class="pill" style="background:var(--teal-light); color:var(--teal-dark); font-weight:700;">${safe(data.subject)}</span>
-            <span class="pill">${safe(data.class_name)}</span>
-            <span class="pill">${safe(data.board)}</span>
-          </div>
-        </div>
-
-        <span class="badge ${status}" style="font-size: 0.95rem; padding: 6px 16px;">
-          <span class="badge-dot"></span>
-          Status: ${status}
-        </span>
-      </div>
-
-      <!-- Educator & Request Details Card -->
-      <div class="summary-card" style="margin-bottom: 28px;">
-        <div class="summary-row">
-          <span class="summary-label">Educator Name</span>
-          <span class="summary-value">${safe(data.teacher_name)}</span>
-        </div>
-        <div class="summary-row">
-          <span class="summary-label">Teacher Email</span>
-          <span class="summary-value"><a href="mailto:${safe(data.teacher_email)}">${safe(data.teacher_email)}</a></span>
-        </div>
-        <div class="summary-row">
-          <span class="summary-label">Needed Date & Time</span>
-          <span class="summary-value"><strong>${safe(data.needed_by)}</strong> ${data.preferred_time ? 'at ' + safe(data.preferred_time) : ''}</span>
-        </div>
-        <div class="summary-row">
-          <span class="summary-label">Language & Duration</span>
-          <span class="summary-value">${safe(data.language || 'English')} • ${safe(data.duration || '20–30 mins')}</span>
-        </div>
-        <div class="summary-row">
-          <span class="summary-label">Preferred Delivery</span>
-          <span class="summary-value">${safe(data.delivery || 'Email')}</span>
-        </div>
-        <div class="summary-row">
-          <span class="summary-label">Educator Notes / Syllabus</span>
-          <span class="summary-value" style="max-width: 60%;">${safe(data.notes || 'None provided')}</span>
-        </div>
-      </div>
-
-      <!-- PPT FILE UPLOAD SECTION -->
-      <div style="background: #ffffff; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 24px; margin-bottom: 28px;">
-        <span class="eyebrow">PRESENTATION DELIVERABLE UPLOAD</span>
-        <h3 style="margin: 4px 0 10px;">Upload Finished Slide Deck (.pptx, .ppt, .pdf, .zip)</h3>
-        <p class="muted" style="font-size: 0.88rem; margin-bottom: 16px;">
-          Uploading a file will save it to Supabase Storage, set the download link, update the status to <strong>Ready</strong>, and automatically send an email to the educator.
-        </p>
-
-        <div class="upload-dropzone" id="dropZone" onclick="document.getElementById('pptFileInput').click()">
-          <div class="upload-icon">📊</div>
-          <strong style="font-size: 1.05rem; display:block;">Click to choose file or drag & drop here</strong>
-          <span class="muted" style="font-size: 0.84rem; display:block; margin-top: 4px;">Supports Microsoft PowerPoint (.pptx), PDF, or ZIP (Max 50MB)</span>
-          <input type="file" id="pptFileInput" accept=".pptx,.ppt,.pdf,.zip" style="display: none;">
-        </div>
-
-        <div id="filePreview" style="display:none; align-items:center; justify-content:space-between; background:var(--soft); padding:12px 18px; border-radius:var(--radius-md); margin-top:12px;">
-          <div>
-            <strong id="selectedFileName" style="font-size:0.92rem;">presentation.pptx</strong>
-            <small id="selectedFileSize" class="muted" style="display:block;">2.4 MB</small>
-          </div>
-          <button type="button" class="btn primary sm" id="uploadBtn">
-            🚀 Upload to Storage & Notify Teacher
-          </button>
-        </div>
-
-        <div class="progress-bar-container" id="uploadProgress">
-          <div class="progress-bar-fill" id="progressFill"></div>
-        </div>
-      </div>
-
-      <!-- MANUAL CONTROLS & NOTES -->
-      <h3 style="margin-bottom: 16px;">Volunteer Team Controls</h3>
-      
-      <div class="grid2">
-        <label>
-          Update Pipeline Status
-          <select id="adminStatus">
-            <option value="open" ${status === "open" ? "selected" : ""}>🟡 Open / Unassigned</option>
-            <option value="in-progress" ${status === "in-progress" ? "selected" : ""}>🔵 In Progress (Student Designing)</option>
-            <option value="ready" ${status === "ready" ? "selected" : ""}>🟢 Ready (Deliverable Attached)</option>
-            <option value="completed" ${status === "completed" ? "selected" : ""}>🟣 Completed (Delivered to Teacher)</option>
-          </select>
-        </label>
-
-        <label>
-          Deliverable Download URL <span class="help">(Auto-filled on upload or enter Google Drive link)</span>
-          <input id="adminDeliverableUrl" type="url" placeholder="https://..." value="${safe(deliverableUrl)}">
-        </label>
-      </div>
-
-      <label>
-        Internal Volunteer Notes <span class="help">(Assigned student designer, research notes)</span>
-        <textarea id="adminNotesInput" rows="3" placeholder="e.g. Designed by Aryan. Formulas verified.">${safe(adminNotes)}</textarea>
-      </label>
-
-      <div style="display:flex; gap:12px; align-items:center; margin-top: 10px;">
-        <button id="saveBtn" class="btn secondary">
-          💾 Save Changes to Supabase
-        </button>
-      </div>
-
-      <!-- Quick Dispatcher Section -->
-      <div style="margin-top: 36px; padding: 24px; background: var(--soft); border-radius: var(--radius-lg); border: 1px solid var(--line);">
-        <span class="eyebrow">ONE-CLICK DISPATCH</span>
-        <h4 style="margin: 4px 0 10px;">Notify Educator via Delivery Channels</h4>
-        <p class="muted" style="font-size: 0.88rem; margin-bottom: 16px;">
-          Quickly launch pre-formatted notifications with presentation links.
-        </p>
-
-        <div style="display:flex; gap:12px; flex-wrap:wrap;">
-          <a href="mailto:${safe(data.teacher_email)}?subject=${emailSubject}&body=${emailBody}" class="btn secondary sm" target="_blank">
-            📧 Send Delivery Email
-          </a>
-          <a href="https://api.whatsapp.com/send?text=${waMessage}" class="btn secondary sm" target="_blank" style="color:#047857;">
-            💬 Send via WhatsApp Web
-          </a>
-        </div>
-      </div>
-    `;
-
-    // File Input & Drag and Drop Handlers
-    const fileInput = document.getElementById("pptFileInput");
-    const dropZone = document.getElementById("dropZone");
-    const filePreview = document.getElementById("filePreview");
-    const fileNameEl = document.getElementById("selectedFileName");
-    const fileSizeEl = document.getElementById("selectedFileSize");
-    const uploadBtn = document.getElementById("uploadBtn");
-
-    fileInput?.addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) {
-        handleFileSelect(e.target.files[0]);
-      }
-    });
-
-    dropZone?.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      dropZone.classList.add("dragover");
-    });
-
-    dropZone?.addEventListener("dragleave", () => {
-      dropZone.classList.remove("dragover");
-    });
-
-    dropZone?.addEventListener("drop", (e) => {
-      e.preventDefault();
-      dropZone.classList.remove("dragover");
-      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-        handleFileSelect(e.dataTransfer.files[0]);
-      }
-    });
-
-    function handleFileSelect(file) {
-      selectedFile = file;
-      fileNameEl.textContent = file.name;
-      fileSizeEl.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-      filePreview.style.display = "flex";
-    }
-
-    // Upload Action Trigger
-    uploadBtn?.addEventListener("click", async () => {
-      if (!selectedFile) return;
-
-      uploadBtn.disabled = true;
-      uploadBtn.textContent = "Uploading to Storage…";
-      const progressContainer = document.getElementById("uploadProgress");
-      const progressFill = document.getElementById("progressFill");
-      if (progressContainer) progressContainer.style.display = "block";
-      if (progressFill) progressFill.style.width = "40%";
-
-      try {
-        let uploadedUrl = "";
-
-        // 1. Attempt upload via backend API (which automatically triggers the email)
-        try {
-          const formData = new FormData();
-          formData.append("file", selectedFile);
-          formData.append("adminNotes", document.getElementById("adminNotesInput").value.trim());
-
-          const res = await fetch(`${BACKEND_URL}/requests/${id}/upload`, {
-            method: "POST",
-            body: formData
-          });
-          const resJson = await res.json();
-          if (res.ok && resJson.deliverableUrl) {
-            uploadedUrl = resJson.deliverableUrl;
-          }
-        } catch (apiErr) {
-          console.warn("Backend API upload route not reachable, uploading directly to Supabase Storage", apiErr);
-        }
-
-        // 2. Direct Supabase Storage upload fallback
-        if (!uploadedUrl) {
-          if (progressFill) progressFill.style.width = "70%";
-          const storagePath = `${id}/${Date.now()}_${selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-          const { error: upErr } = await supabase.storage
-            .from("presentations")
-            .upload(storagePath, selectedFile, { upsert: true });
-
-          if (upErr) throw upErr;
-
-          const { data: publicData } = supabase.storage
-            .from("presentations")
-            .getPublicUrl(storagePath);
-
-          uploadedUrl = publicData.publicUrl;
-
-          // Update database row
-          await supabase.from("requests").update({
-            deliverable_url: uploadedUrl,
-            admin_notes: document.getElementById("adminNotesInput").value.trim(),
-            status: "ready",
-            updated_at: new Date().toISOString()
-          }).eq("id", id);
-        }
-
-        if (progressFill) progressFill.style.width = "100%";
-        if (window.showToast) {
-          window.showToast("Presentation uploaded successfully & teacher notified!", "success");
-        }
-
-        setTimeout(() => {
-          loadAdminRequest();
-        }, 1000);
-
-      } catch (err) {
-        console.error("Upload error:", err);
-        uploadBtn.disabled = false;
-        uploadBtn.textContent = "🚀 Upload to Storage & Notify Teacher";
-        if (window.showToast) window.showToast("Upload failed: " + err.message, "error");
-      }
-    });
-
-    // Manual Save Button
-    document.getElementById("saveBtn")?.addEventListener("click", async () => {
-      const newStatus = document.getElementById("adminStatus").value;
-      const newUrl = document.getElementById("adminDeliverableUrl").value.trim();
-      const newAdminNotes = document.getElementById("adminNotesInput").value.trim();
-
-      const btn = document.getElementById("saveBtn");
-      btn.disabled = true;
-      btn.textContent = "Saving…";
-
-      try {
-        const { error: updErr } = await supabase
-          .from("requests")
-          .update({
-            status: newStatus,
-            deliverable_url: newUrl,
-            admin_notes: newAdminNotes,
-            updated_at: new Date().toISOString()
-          })
-          .eq("id", id);
-
-        if (updErr) throw updErr;
-
-        btn.disabled = false;
-        btn.textContent = "💾 Save Changes to Supabase";
-        if (window.showToast) window.showToast("Changes saved successfully to Supabase!", "success");
-      } catch (err) {
-        btn.disabled = false;
-        btn.textContent = "💾 Save Changes to Supabase";
-        if (window.showToast) window.showToast("Save failed: " + err.message, "error");
-      }
-    });
-
+    render(data);
   } catch (err) {
     console.error("Load admin request error", err);
+    box.innerHTML = errorState("We couldn't load this request", friendlyError(err), "retryLoad");
+    document.getElementById("retryLoad")?.addEventListener("click", loadAdminRequest);
   }
 }
 
-function safe(v = "") {
-  return String(v).replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
-  }[c]));
+function render(data) {
+  const status = data.status || "open";
+  const deliverableUrl = data.deliverable_url || "";
+  const statusOptions = Object.entries(STATUS)
+    .map(([v, s]) => `<option value="${v}" ${status === v ? "selected" : ""}>${s.emoji} ${escapeHtml(s.label)}</option>`)
+    .join("");
+  const waText = encodeURIComponent(
+    `Hello ${data.teacher_name}! Your Adhyayan presentation on "${data.topic}" is ready. Log in to download it: ${location.origin}/request-details.html?id=${data.id}\n— Adhyayan Student Team`);
+
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px; margin-bottom: 24px;">
+      <div>
+        <span class="eyebrow">MANAGE PRESENTATION REQUEST</span>
+        <h1 style="font-size: 2.1rem; margin-top: 4px;">${escapeHtml(data.topic)}</h1>
+        <div style="display:flex; gap:8px; margin-top: 8px; flex-wrap:wrap;">
+          <span class="pill" style="background:var(--teal-light); color:var(--teal-dark); font-weight:700;">${escapeHtml(data.subject)}</span>
+          <span class="pill">${escapeHtml(data.class_name)}</span>
+          <span class="pill">${escapeHtml(data.board)}</span>
+        </div>
+      </div>
+      <span class="badge ${escapeHtml(status)}" style="font-size: 0.95rem; padding: 6px 16px;"><span class="badge-dot"></span>Status: ${escapeHtml((STATUS[status] || STATUS.open).label)}</span>
+    </div>
+
+    <div class="summary-card" style="margin-bottom: 28px;">
+      ${row("Educator Name", escapeHtml(data.teacher_name))}
+      ${row("Teacher Email", `<a href="mailto:${escapeHtml(data.teacher_email)}">${escapeHtml(data.teacher_email)}</a>`)}
+      ${row("Needed Date & Time", `<strong>${escapeHtml(formatDate(data.needed_by))}</strong> ${data.preferred_time ? "at " + escapeHtml(data.preferred_time) : ""}`)}
+      ${row("Language & Duration", `${escapeHtml(data.language || "English")} • ${escapeHtml(data.duration || "20–30 mins")}`)}
+      ${row("Preferred Delivery", escapeHtml(data.delivery || "Email"))}
+      ${row("Educator Notes / Syllabus", escapeHtml(data.notes || "None provided"), "max-width: 60%;")}
+    </div>
+
+    <div style="background:#fff; border:1px solid var(--line); border-radius: var(--radius-lg); padding: 24px; margin-bottom: 28px;">
+      <span class="eyebrow">PRESENTATION DELIVERABLE UPLOAD</span>
+      <h2 style="margin: 4px 0 10px; font-size:1.25rem;">Upload Finished Slide Deck (.pptx, .ppt, .pdf)</h2>
+      <p class="muted" style="font-size: 0.88rem; margin-bottom: 16px;">
+        The file is stored privately. Only this educator and admins can download it. Uploading marks the request <strong>Ready</strong> and emails the educator.
+      </p>
+      <div class="upload-dropzone" id="dropZone" role="button" tabindex="0" aria-label="Choose a presentation file to upload">
+        <div class="upload-icon" aria-hidden="true">📊</div>
+        <strong style="font-size: 1.05rem; display:block;">Click to choose a file or drag &amp; drop here</strong>
+        <span class="muted" style="font-size: 0.84rem; display:block; margin-top: 4px;">PowerPoint (.pptx, .ppt) or PDF — max 50 MB</span>
+        <input type="file" id="pptFileInput" accept=".pptx,.ppt,.pdf" style="display: none;">
+      </div>
+      <div id="filePreview" style="display:none; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:var(--soft); padding:12px 18px; border-radius:var(--radius-md); margin-top:12px;">
+        <div><strong id="selectedFileName" style="font-size:0.92rem;"></strong><small id="selectedFileSize" class="muted" style="display:block;"></small></div>
+        <button type="button" class="btn primary sm" id="uploadBtn">🚀 Upload &amp; Notify Teacher</button>
+      </div>
+      <div class="progress-bar-container" id="uploadProgress"><div class="progress-bar-fill" id="progressFill"></div></div>
+      ${deliverableUrl ? `<div style="margin-top:14px;"><button type="button" class="btn secondary sm" id="previewCurrentBtn">👁️ Open current deliverable</button></div>` : ""}
+    </div>
+
+    <h2 style="margin-bottom: 16px; font-size:1.3rem;">Volunteer Team Controls</h2>
+    <div class="grid2">
+      <label>Pipeline Status
+        <select id="adminStatus">${statusOptions}</select>
+      </label>
+      <label>Assigned Volunteer <span class="help">(student designer)</span>
+        <input id="adminAssignedTo" type="text" maxlength="120" placeholder="e.g. Aryan" value="${escapeHtml(data.assigned_to || "")}">
+      </label>
+    </div>
+    <label>Deliverable Link <span class="help">(set automatically on upload, or paste a Google Drive / Slides link)</span>
+      <input id="adminDeliverableUrl" type="text" inputmode="url" placeholder="https://…" value="${escapeHtml(deliverableUrl)}">
+    </label>
+    <label>Notes for the educator &amp; team <span class="help">(shown to the educator on their request page and in the ready email)</span>
+      <textarea id="adminNotesInput" rows="3" maxlength="2000" placeholder="e.g. Designed by Aryan. Formulas verified.">${escapeHtml(data.admin_notes || "")}</textarea>
+    </label>
+    <label style="display:flex; align-items:center; gap:10px; font-weight:500;">
+      <input type="checkbox" id="notifyTeacher" style="width:auto; margin:0;"> Email the educator about this update
+    </label>
+
+    <div style="display:flex; gap:12px; align-items:center; margin-top: 14px; flex-wrap:wrap;">
+      <button id="saveBtn" class="btn secondary" type="button">💾 Save Changes</button>
+      <button id="deleteBtn" class="btn sm" type="button" style="background:#fef2f2; color:#b91c1c; border:1px solid #fecaca;">🗑️ Delete Request</button>
+    </div>
+    <p id="adminMsg" class="message" role="status" aria-live="polite" style="margin-top:12px;"></p>
+
+    <div style="margin-top: 36px; padding: 24px; background: var(--soft); border-radius: var(--radius-lg); border: 1px solid var(--line);">
+      <span class="eyebrow">QUICK CONTACT</span>
+      <h3 style="margin: 4px 0 10px; font-size:1.1rem;">Reach the educator directly</h3>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <a href="mailto:${escapeHtml(data.teacher_email)}?subject=${encodeURIComponent(`Adhyayan: your presentation on "${data.topic}"`)}" class="btn secondary sm">📧 Compose Email</a>
+        <a href="https://api.whatsapp.com/send?text=${waText}" class="btn secondary sm" target="_blank" rel="noopener noreferrer">💬 WhatsApp Message</a>
+      </div>
+    </div>`;
+
+  wireUpload();
+  wireControls(data);
 }
+
+function row(label, valueHtml, style = "") {
+  return `<div class="summary-row"><span class="summary-label">${label}</span><span class="summary-value" style="${style}">${valueHtml}</span></div>`;
+}
+
+function setAdminMsg(text) {
+  const el = document.getElementById("adminMsg");
+  if (el) el.textContent = text || "";
+}
+
+function wireUpload() {
+  const fileInput = document.getElementById("pptFileInput");
+  const dropZone = document.getElementById("dropZone");
+  const filePreview = document.getElementById("filePreview");
+  const uploadBtn = document.getElementById("uploadBtn");
+  selectedFile = null;
+
+  const choose = (file) => {
+    const problem = validateFile(file);
+    if (problem) {
+      window.showToast?.(problem, "error");
+      return;
+    }
+    selectedFile = file;
+    document.getElementById("selectedFileName").textContent = file.name;
+    document.getElementById("selectedFileSize").textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+    filePreview.style.display = "flex";
+    editing = true;
+  };
+
+  dropZone.addEventListener("click", () => fileInput.click());
+  dropZone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } });
+  fileInput.addEventListener("change", (e) => e.target.files?.[0] && choose(e.target.files[0]));
+  dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    if (e.dataTransfer.files?.[0]) choose(e.dataTransfer.files[0]);
+  });
+
+  document.getElementById("previewCurrentBtn")?.addEventListener("click", async () => {
+    const current = document.getElementById("adminDeliverableUrl").value.trim();
+    const result = await resolveDeliverable(current, { download: false });
+    if (result.error) return window.showToast?.(result.error, "error");
+    window.open(result.url, "_blank", "noopener,noreferrer");
+  });
+
+  uploadBtn.addEventListener("click", async () => {
+    if (!selectedFile) return;
+    const fill = document.getElementById("progressFill");
+    const bar = document.getElementById("uploadProgress");
+
+    uploadBtn.disabled = true;
+    uploadBtn.textContent = "Uploading…";
+    bar.style.display = "block";
+    fill.style.width = "35%";
+    setAdminMsg("");
+
+    try {
+      const form = new FormData();
+      form.append("file", selectedFile);
+      form.append("adminNotes", document.getElementById("adminNotesInput").value.trim());
+      form.append("notifyTeacher", "true");
+
+      const res = await apiFetch(`/requests/${encodeURIComponent(id)}/upload`, { method: "POST", formData: form });
+      if (!res.ok) throw new Error(apiErrorMessage(res, "Upload failed."));
+
+      fill.style.width = "100%";
+      const mailOk = res.data?.email?.sent;
+      window.showToast?.(
+        mailOk ? "Presentation uploaded and the educator was notified by email."
+               : "Presentation uploaded. The email could not be sent — " + (res.data?.email?.reason || "please notify the educator manually."),
+        mailOk ? "success" : "warning", 7000);
+      editing = false;
+      setTimeout(loadAdminRequest, 800);
+    } catch (err) {
+      console.error("Upload error:", err);
+      uploadBtn.disabled = false;
+      uploadBtn.textContent = "🚀 Upload & Notify Teacher";
+      bar.style.display = "none";
+      const text = err instanceof ApiNetworkError ? err.message : friendlyError(err);
+      setAdminMsg("Upload failed: " + text);
+      window.showToast?.("Upload failed: " + text, "error");
+    }
+  });
+}
+
+function wireControls(data) {
+  ["adminStatus", "adminAssignedTo", "adminDeliverableUrl", "adminNotesInput"].forEach((fid) =>
+    document.getElementById(fid)?.addEventListener("input", () => { editing = true; }));
+
+  document.getElementById("saveBtn").addEventListener("click", async () => {
+    const btn = document.getElementById("saveBtn");
+    const payload = {
+      status: document.getElementById("adminStatus").value,
+      assignedTo: document.getElementById("adminAssignedTo").value.trim(),
+      deliverableUrl: document.getElementById("adminDeliverableUrl").value.trim(),
+      adminNotes: document.getElementById("adminNotesInput").value.trim(),
+      notifyTeacher: document.getElementById("notifyTeacher").checked,
+    };
+
+    if (payload.deliverableUrl && !/^https?:\/\//i.test(payload.deliverableUrl) && !storagePathOf(payload.deliverableUrl)) {
+      return setAdminMsg("The deliverable link must start with https://");
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+    setAdminMsg("");
+    try {
+      const res = await apiFetch(`/requests/${encodeURIComponent(id)}/status`, { method: "PATCH", json: payload });
+      if (!res.ok) throw new Error(apiErrorMessage(res, "Could not save changes."));
+
+      let text = "Changes saved.";
+      let type = "success";
+      if (payload.notifyTeacher) {
+        if (res.data?.email?.sent) text += " The educator was notified by email.";
+        else { text += " The email could not be sent: " + (res.data?.email?.reason || "unknown reason."); type = "warning"; }
+      }
+      window.showToast?.(text, type, 6000);
+      editing = false;
+      await loadAdminRequest();
+    } catch (err) {
+      console.error("Save error:", err);
+      const text = friendlyError(err);
+      setAdminMsg("Save failed: " + text);
+      window.showToast?.("Save failed: " + text, "error");
+      btn.disabled = false;
+      btn.textContent = "💾 Save Changes";
+    }
+  });
+
+  document.getElementById("deleteBtn").addEventListener("click", async () => {
+    if (!confirm(`Delete the request "${data.topic}" from ${data.teacher_name}? This cannot be undone. (Uploaded files are kept in Storage.)`)) return;
+    try {
+      const res = await apiFetch(`/requests/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(apiErrorMessage(res, "Could not delete the request."));
+      window.showToast?.("Request deleted.", "success");
+      setTimeout(() => location.replace("admin-dashboard.html"), 700);
+    } catch (err) {
+      window.showToast?.("Delete failed: " + friendlyError(err), "error");
+    }
+  });
+}
+
+init();

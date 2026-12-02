@@ -1,4 +1,7 @@
-import { supabase, onAuthStateChanged, getUserProfile } from "./supabase.js";
+/** Admin / volunteer dashboard: the queue of all requests. */
+
+import { supabase, requireUser, signOutUser, onAuthStateChanged, apiFetch, apiErrorMessage } from "./supabase.js";
+import { escapeHtml, statusInfo, STATUS, formatDate, errorState, friendlyError } from "./utils.js";
 
 const list = document.getElementById("adminList");
 const filterTabs = document.querySelectorAll("#adminFilterTabs .filter-tab");
@@ -9,136 +12,72 @@ let allRequests = [];
 let activeFilter = "all";
 let searchTerm = "";
 
-// Quick status updater attached to window
-window.updateRequestStatus = async function(id, newStatus, selectEl) {
+// Quick status change from the list (admin-only on the server; no email is sent from here).
+window.updateRequestStatus = async function (id, newStatus, selectEl) {
+  const previous = allRequests.find((r) => r.id === id)?.status || "open";
+  selectEl.disabled = true;
   try {
-    selectEl.disabled = true;
-    const { error } = await supabase
-      .from("requests")
-      .update({ status: newStatus, updated_at: new Date().toISOString() })
-      .eq("id", id);
-
-    if (error) throw error;
-
-    selectEl.disabled = false;
-    if (window.showToast) window.showToast(`Request marked as "${newStatus}"`, "success");
+    const res = await apiFetch(`/requests/${encodeURIComponent(id)}/status`, { method: "PATCH", json: { status: newStatus } });
+    if (!res.ok) throw new Error(apiErrorMessage(res));
+    window.showToast?.(`Request marked as "${statusInfo(newStatus).label}"`, "success");
     await fetchAdminQueue();
   } catch (err) {
-    selectEl.disabled = false;
     console.error("Failed to update status", err);
-    if (window.showToast) window.showToast("Failed to update: " + err.message, "error");
+    selectEl.value = previous;
+    window.showToast?.("Failed to update: " + friendlyError(err), "error");
+  } finally {
+    selectEl.disabled = false;
   }
 };
 
-onAuthStateChanged(async (user) => {
-  if (!user) {
-    location.href = "admin-login.html";
-    return;
-  }
+async function init() {
+  const session = await requireUser({ role: "admin", loginPage: "admin-login.html" });
+  if (!session) return;
 
-  // Admin permission verification
-  try {
-    const profile = await getUserProfile(user.id);
-    if (!profile || profile.role !== "admin") {
-      if (window.showToast) window.showToast("Access denied: Admin credentials required.", "error");
-      await supabase.auth.signOut();
-      setTimeout(() => location.href = "admin-login.html", 1000);
-      return;
-    }
-  } catch (err) {
-    console.error("Auth check error", err);
-    location.href = "admin-login.html";
-    return;
-  }
-
-  // Initial fetch
   await fetchAdminQueue();
 
-  // Subscribe to real-time database updates for all requests
-  const adminChannel = supabase
-  .channel("admin-requests-channel")
-  .on(
-    "postgres_changes",
-    {
-      event: "*",
-      schema: "public",
-      table: "requests"
-    },
-    () => {
-      console.log("Request changed — refreshing admin queue.");
-      fetchAdminQueue();
-    }
-  );
+  const channel = supabase
+    .channel("admin-requests-channel")
+    .on("postgres_changes", { event: "*", schema: "public", table: "requests" }, () => fetchAdminQueue())
+    .subscribe();
+  window.addEventListener("pagehide", () => supabase.removeChannel(channel));
 
-adminChannel.subscribe((status) => {
-  console.log("Admin realtime status:", status);
-});
-});
+  onAuthStateChanged((u) => { if (!u) window.location.replace("admin-login.html"); });
+}
 
 async function fetchAdminQueue() {
   try {
-    const { data, error } = await supabase
-      .from("requests")
-      .select("*")
-      .order("created_at", { ascending: false });
-
+    const { data, error } = await supabase.from("requests").select("*").order("created_at", { ascending: false });
     if (error) throw error;
 
-    allRequests = (data || []).map(d => ({
-      id: d.id,
-      teacherName: d.teacher_name,
-      teacherEmail: d.teacher_email,
-      className: d.class_name,
-      board: d.board,
-      subject: d.subject,
-      topic: d.topic,
-      language: d.language,
-      neededBy: d.needed_by,
-      preferredTime: d.preferred_time,
-      duration: d.duration,
-      delivery: d.delivery,
-      status: d.status,
-      deliverableUrl: d.deliverable_url,
-      notes: d.notes,
-      adminNotes: d.admin_notes,
-      createdAt: d.created_at
+    allRequests = (data || []).map((d) => ({
+      id: d.id, teacherName: d.teacher_name, teacherEmail: d.teacher_email, className: d.class_name,
+      board: d.board, subject: d.subject, topic: d.topic, language: d.language, neededBy: d.needed_by,
+      preferredTime: d.preferred_time, duration: d.duration, delivery: d.delivery, status: d.status,
+      deliverableUrl: d.deliverable_url, notes: d.notes, adminNotes: d.admin_notes,
+      assignedTo: d.assigned_to, createdAt: d.created_at,
     }));
-
     updateMetrics();
     renderRequests();
-
   } catch (err) {
     console.error("Admin fetch error:", err);
-    if (list) {
-      list.innerHTML = `
-        <div class="empty">
-          <div class="empty-icon">⚠️</div>
-          <h3>Error loading volunteer queue</h3>
-          <p class="muted">${safe(err.message)}</p>
-        </div>
-      `;
-    }
+    list.innerHTML = errorState("Error loading the volunteer queue", friendlyError(err), "retryLoad");
+    document.getElementById("retryLoad")?.addEventListener("click", fetchAdminQueue);
   }
 }
 
-// Update Metrics Counters
 function updateMetrics() {
-  const total = allRequests.length;
-  const openCount = allRequests.filter(d => (d.status || "open") === "open").length;
-  const progressCount = allRequests.filter(d => d.status === "in-progress").length;
-  const readyCount = allRequests.filter(d => d.status === "ready" || d.status === "completed").length;
-
-  document.getElementById("total").textContent = total;
-  document.getElementById("open").textContent = openCount;
-  const progEl = document.getElementById("inProgress");
-  if (progEl) progEl.textContent = progressCount;
-  document.getElementById("ready").textContent = readyCount;
+  const count = (fn) => allRequests.filter(fn).length;
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set("total", allRequests.length);
+  set("open", count((d) => (d.status || "open") === "open"));
+  set("inProgress", count((d) => d.status === "in-progress"));
+  set("ready", count((d) => d.status === "ready" || d.status === "completed"));
 }
 
-// Filter Tabs & Search Event Listeners
-filterTabs.forEach(tab => {
+filterTabs.forEach((tab) => {
   tab.addEventListener("click", () => {
-    filterTabs.forEach(t => t.classList.remove("active"));
+    filterTabs.forEach((t) => t.classList.remove("active"));
     tab.classList.add("active");
     activeFilter = tab.dataset.filter || "all";
     renderRequests();
@@ -150,122 +89,86 @@ searchInput?.addEventListener("input", (e) => {
   renderRequests();
 });
 
-// CSV Export for Student Volunteer Operations
+// ---- CSV export (Blob download; guards against spreadsheet formula injection)
+function csvCell(value) {
+  let v = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+  return `"${v.replace(/"/g, '""')}"`;
+}
+
 exportBtn?.addEventListener("click", () => {
   if (allRequests.length === 0) {
-    if (window.showToast) window.showToast("No requests to export.", "warning");
+    window.showToast?.("No requests to export.", "warning");
     return;
   }
+  const headers = ["ID", "Teacher Name", "Teacher Email", "Grade", "Board", "Subject", "Topic", "Language", "Needed By", "Duration", "Delivery", "Status", "Assigned To", "Notes"];
+  const rows = allRequests.map((r) => [r.id, r.teacherName, r.teacherEmail, r.className, r.board, r.subject, r.topic,
+    r.language, r.neededBy, r.duration, r.delivery, r.status || "open", r.assignedTo, r.notes].map(csvCell).join(","));
+  const csv = "﻿" + [headers.map(csvCell).join(","), ...rows].join("\r\n");
 
-  const headers = ["ID", "Teacher Name", "Teacher Email", "Grade", "Board", "Subject", "Topic", "Language", "Needed By", "Duration", "Delivery", "Status", "Notes", "Deliverable URL"];
-  const rows = allRequests.map(r => [
-    `"${r.id}"`,
-    `"${(r.teacherName || '').replace(/"/g, '""')}"`,
-    `"${(r.teacherEmail || '').replace(/"/g, '""')}"`,
-    `"${(r.className || '').replace(/"/g, '""')}"`,
-    `"${(r.board || '').replace(/"/g, '""')}"`,
-    `"${(r.subject || '').replace(/"/g, '""')}"`,
-    `"${(r.topic || '').replace(/"/g, '""')}"`,
-    `"${(r.language || '').replace(/"/g, '""')}"`,
-    `"${(r.neededBy || '').replace(/"/g, '""')}"`,
-    `"${(r.duration || '').replace(/"/g, '""')}"`,
-    `"${(r.delivery || '').replace(/"/g, '""')}"`,
-    `"${(r.status || 'open')}"`,
-    `"${(r.notes || '').replace(/"/g, '""')}"`,
-    `"${(r.deliverableUrl || '').replace(/"/g, '""')}"`
-  ]);
-
-  const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-  const encodedUri = encodeURI(csvContent);
-  const link = document.createElement("a");
-  link.setAttribute("href", encodedUri);
-  link.setAttribute("download", `adhyayan_requests_${new Date().toISOString().split('T')[0]}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  if (window.showToast) window.showToast("Exported requests to CSV successfully!", "success");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `adhyayan_requests_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  window.showToast?.("Exported requests to CSV.", "success");
 });
 
-// Render Admin Request Cards
 function renderRequests() {
-  if (!list) return;
-
   let filtered = allRequests;
-
-  if (activeFilter !== "all") {
-    filtered = filtered.filter(d => (d.status || "open") === activeFilter);
-  }
-
+  if (activeFilter !== "all") filtered = filtered.filter((d) => (d.status || "open") === activeFilter);
   if (searchTerm) {
-    filtered = filtered.filter(d => {
-      const topic = (d.topic || "").toLowerCase();
-      const teacher = (d.teacherName || "").toLowerCase();
-      const email = (d.teacherEmail || "").toLowerCase();
-      const subject = (d.subject || "").toLowerCase();
-      const className = (d.className || "").toLowerCase();
-      return topic.includes(searchTerm) || teacher.includes(searchTerm) || email.includes(searchTerm) || subject.includes(searchTerm) || className.includes(searchTerm);
-    });
+    filtered = filtered.filter((d) =>
+      [d.topic, d.teacherName, d.teacherEmail, d.subject, d.className, d.assignedTo]
+        .some((f) => (f || "").toLowerCase().includes(searchTerm)));
   }
 
   if (filtered.length === 0) {
+    const none = allRequests.length === 0;
     list.innerHTML = `
       <div class="empty">
         <div class="empty-icon">📋</div>
-        <h3>No requests matching filters</h3>
-        <p class="muted">No presentation requests match your search query or tab filter.</p>
-      </div>
-    `;
+        <h3>${none ? "No requests yet" : "No requests matching filters"}</h3>
+        <p class="muted">${none ? "New educator requests will appear here." : "No presentation requests match your search or tab filter."}</p>
+      </div>`;
     return;
   }
 
-  list.innerHTML = filtered.map(d => {
+  list.innerHTML = filtered.map((d) => {
     const status = d.status || "open";
-
+    const options = Object.entries(STATUS)
+      .map(([value, s]) => `<option value="${value}" ${status === value ? "selected" : ""}>${s.emoji} ${escapeHtml(s.label)}</option>`)
+      .join("");
     return `
       <div class="request-card" style="grid-template-columns: 1.5fr 1fr auto;">
         <div class="request-main">
           <div style="display:flex; gap:8px; align-items:center; margin-bottom: 6px; flex-wrap: wrap;">
-            <span class="pill" style="background:var(--teal-light); color:var(--teal-dark); font-weight:700;">${safe(d.subject)}</span>
-            <span class="pill">${safe(d.className)}</span>
-            <span class="pill">${safe(d.board)}</span>
-            <span class="pill">Delivery: ${safe(d.delivery || "Email")}</span>
+            <span class="pill" style="background:var(--teal-light); color:var(--teal-dark); font-weight:700;">${escapeHtml(d.subject)}</span>
+            <span class="pill">${escapeHtml(d.className)}</span>
+            <span class="pill">${escapeHtml(d.board)}</span>
+            <span class="pill">Delivery: ${escapeHtml(d.delivery || "Email")}</span>
+            ${d.assignedTo ? `<span class="pill">👩‍💻 ${escapeHtml(d.assignedTo)}</span>` : ""}
           </div>
-          <h4>${safe(d.topic)}</h4>
-          <small>
-            👤 <strong>${safe(d.teacherName)}</strong> (${safe(d.teacherEmail)}) • 📅 Due: <strong>${safe(d.neededBy)}</strong>
-          </small>
+          <h4>${escapeHtml(d.topic)}</h4>
+          <small>👤 <strong>${escapeHtml(d.teacherName)}</strong> (${escapeHtml(d.teacherEmail)}) • 📅 Due: <strong>${escapeHtml(formatDate(d.neededBy))}</strong></small>
         </div>
-
         <div>
-          <label style="margin:0; font-size:0.8rem; color:var(--muted); margin-bottom:4px; display:block;">Quick Status Update:</label>
-          <select style="margin:0; padding:8px 12px; font-size:0.88rem;" onchange="updateRequestStatus('${d.id}', this.value, this)">
-            <option value="open" ${status === "open" ? "selected" : ""}>🟡 Open / Unassigned</option>
-            <option value="in-progress" ${status === "in-progress" ? "selected" : ""}>🔵 In Progress (Designing)</option>
-            <option value="ready" ${status === "ready" ? "selected" : ""}>🟢 Ready (Link Attached)</option>
-            <option value="completed" ${status === "completed" ? "selected" : ""}>🟣 Completed</option>
-          </select>
+          <label for="st-${escapeHtml(d.id)}" style="margin:0; font-size:0.8rem; color:var(--muted); margin-bottom:4px; display:block;">Quick Status Update:</label>
+          <select id="st-${escapeHtml(d.id)}" style="margin:0; padding:8px 12px; font-size:0.88rem;" onchange="updateRequestStatus('${escapeHtml(d.id)}', this.value, this)">${options}</select>
         </div>
-
         <div class="request-actions">
-          <a href="admin-request.html?id=${d.id}" class="btn primary sm">
-            Manage & Upload PPT →
-          </a>
+          <a href="admin-request.html?id=${encodeURIComponent(d.id)}" class="btn primary sm">Manage & Upload PPT →</a>
         </div>
-      </div>
-    `;
+      </div>`;
   }).join("");
 }
 
-// Logout Handler
-document.getElementById("logout")?.addEventListener("click", () => {
-  supabase.auth.signOut().then(() => {
-    location.href = "admin-login.html";
-  });
+document.getElementById("logout")?.addEventListener("click", async () => {
+  await signOutUser();
+  location.href = "admin-login.html";
 });
 
-function safe(v = "") {
-  return String(v).replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
-  }[c]));
-}
+init();
