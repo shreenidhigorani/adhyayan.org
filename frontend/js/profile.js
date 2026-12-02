@@ -26,7 +26,7 @@ function render(user, profile) {
       </label>
       <label>
         WhatsApp Number <span class="help">(optional)</span>
-        <input id="pWhatsapp" type="tel" value="${escapeHtml(profile.whatsapp || "")}" maxlength="20" autocomplete="tel" placeholder="+91 98765 43210">
+        <input id="pWhatsapp" type="tel" value="${escapeHtml(profile.whatsapp || "")}" maxlength="20" autocomplete="tel" placeholder="+91 XXXXX XXXXX">
       </label>
       <div class="summary-card" style="margin: 8px 0 20px;">
         <div class="summary-row"><span class="summary-label">Email Address</span><span class="summary-value">${escapeHtml(profile.email || user.email || "")}</span></div>

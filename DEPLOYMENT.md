@@ -87,7 +87,7 @@ curl http://localhost:3000/api/health      # shows supabase/smtp configured flag
 
 ## 6. Logo
 
-Put `logo.png` in `frontend/assets/` (see README). Missing file = the "A" tile is shown.
+Logo files live in `frontend/assets/` (see `frontend/assets/README.txt`). Overwrite them to change the logo.
 
 ## 7. Post-deploy verification (these need your real Supabase/SMTP — they have NOT been run for you)
 
