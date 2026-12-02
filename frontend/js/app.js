@@ -47,9 +47,9 @@ function escapeHtml(v = "") {
 // 3. Navigation Bar & Drawer Rendering
 const currentPage = window.location.pathname.split("/").pop() || "index.html";
 
-// Logo: drop your file at frontend/assets/logo.png (square PNG/SVG works best).
+// Logo: the emblem is frontend/assets/logo-mark.png (square, transparent).
 // If the file is missing the original "A" tile is shown, so nothing ever looks broken.
-const LOGO_SRC = "assets/logo.png";
+const LOGO_SRC = "assets/logo-mark.png";
 
 function brandIcon(size) {
   const style = size ? ` style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.55)}px;"` : "";
@@ -160,7 +160,7 @@ const footerTemplate = `
   <div class="footer-bottom">
     <div>© ${new Date().getFullYear()} Adhyayan Educational Initiative. Free resource for educators in need.</div>
     <div style="display: flex; gap: 16px;">
-      <span>3–5 Day Turnaround</span>
+      <span>Typically 3–5 Days</span>
       <span>•</span>
       <span>Basic → Adv Progression</span>
       <span>•</span>
@@ -409,7 +409,7 @@ window.openDeckModal = function(deckId) {
     <div class="modal-content">
       <div class="modal-header">
         <div>
-          <span class="eyebrow" style="margin:0;">SAMPLE PRESENTATION PREVIEW</span>
+          <span class="eyebrow" style="margin:0;">EXAMPLE DECK OUTLINE</span>
           <h3 style="margin-top: 4px;">${escapeHtml(deck.topic)}</h3>
         </div>
         <button class="modal-close" onclick="closeDeckModal()">&times;</button>

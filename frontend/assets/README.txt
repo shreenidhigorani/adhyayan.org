@@ -1,11 +1,13 @@
-ADD YOUR LOGO HERE
-==================
-1. Save your logo as:   frontend/assets/logo.png        (square, transparent background, at least 256x256 px)
-   (an SVG is fine too: save it as logo.svg and change LOGO_SRC in frontend/js/app.js
-    and the two src="assets/logo.png" in frontend/admin-dashboard.html)
-2. Refresh the site. The logo replaces the green "A" tile in the header, footer and
-   volunteer portal automatically. If the file is missing the "A" tile is shown.
-3. Optional: also use it
-   - in e-mails: set EMAIL_LOGO_URL=https://adhyayan.org/assets/logo.png in backend/.env
-   - as the social-sharing image (Open Graph): the pages already point to /assets/logo.png
-   - as the browser-tab icon: replace assets/favicon.svg with your own icon (or keep it)
+LOGO FILES (all in this folder)
+===============================
+logo.png              Full logo (emblem + "ADHYAYAN"), transparent background. Use for e-mails
+                      (EMAIL_LOGO_URL=https://adhyayan.org/assets/logo.png) and printed material.
+logo-mark.png         Emblem only, square. Shown in the website header, footer and volunteer portal.
+favicon.png           Browser-tab icon (64x64).
+apple-touch-icon.png  Home-screen icon on iPhone/iPad (180x180).
+og-image.png          Social-sharing preview (1200x630) used when the site link is shared.
+
+To replace the logo later: overwrite these files with the same names and refresh.
+If logo-mark.png is ever missing, the site falls back to the green "A" tile.
+The original artwork is only ~380 px wide; if you have a larger/vector original, regenerate
+these files from it for the sharpest result on high-resolution screens.

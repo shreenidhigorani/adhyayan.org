@@ -6,7 +6,7 @@ delivers it. **Supabase is the only backend platform** (Auth + Postgres + Storag
 ```
 adhyayan/
 ├── frontend/            Static website (HTML/CSS/ES modules) — host anywhere
-│   ├── assets/          favicon.svg + put your logo.png here (see "Add your logo")
+│   ├── assets/          logo, favicon and social image (see "Your logo")
 │   ├── css/style.css
 │   └── js/              app.js (nav/footer/toasts), supabase.js (client + auth helpers + apiFetch),
 │                        auth.js, request.js, dashboard.js, request-details.js, profile.js,
@@ -34,14 +34,12 @@ npm test --prefix backend               # local API tests (do not touch real Sup
 The website works without SMTP, but **no e-mails are sent** until SMTP is configured; the API
 says so honestly instead of claiming success.
 
-## Add your logo
+## Your logo
 
-1. Save your logo as **`frontend/assets/logo.png`** (square, transparent background, ≥ 256×256 px).
-2. Refresh. It replaces the green "A" tile in the header, footer and volunteer portal. If the
-   file is missing, the "A" tile is shown, so nothing breaks.
-3. Optional: set `EMAIL_LOGO_URL=https://adhyayan.org/assets/logo.png` in `backend/.env` to show it
-   in e-mails. The pages already use `/assets/logo.png` as the social-sharing image.
-4. Using an SVG or a wide wordmark? See `frontend/assets/README.txt`.
+Your logo is already installed (`frontend/assets/`): `logo-mark.png` in the header/footer,
+`logo.png` for e-mails (`EMAIL_LOGO_URL=https://adhyayan.org/assets/logo.png`), plus favicon,
+touch icon and social-sharing image. To change it, overwrite those files (same names).
+See `frontend/assets/README.txt`.
 
 ## Security model (short)
 

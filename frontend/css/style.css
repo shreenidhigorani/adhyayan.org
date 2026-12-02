@@ -1670,7 +1670,7 @@ footer {
    Logo, accessibility and robustness additions
    ========================================================================== */
 
-/* Logo: shows assets/logo.png when present, otherwise the original "A" tile. */
+/* Logo: shows assets/logo-mark.png when present, otherwise the original "A" tile. */
 .brand-icon {
   position: relative;
   overflow: hidden;
@@ -1763,3 +1763,15 @@ img, svg { max-width: 100%; }
 .level-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
 .level-grid > * { min-width: 0; }
 @media (max-width: 600px) { .level-grid { grid-template-columns: 1fr; } }
+
+/* ---- Visual polish ---------------------------------------------------------
+   * balanced headings: no single orphan word on its own line
+   * a little breathing room between the hero heading and its paragraph
+   * equal-width hero buttons on phones                                       */
+h1, h2, h3 { text-wrap: balance; }
+.hero h1 { margin-bottom: 18px; }
+.hero .lead { margin-top: 0; text-wrap: pretty; }
+@media (max-width: 600px) {
+  .hero-actions { flex-direction: column; }
+  .hero-actions .btn { width: 100%; justify-content: center; }
+}
